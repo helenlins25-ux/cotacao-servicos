@@ -10,9 +10,11 @@
 
 ```
 Vou te passar a continuação de um projeto que já está no ar. O código está no GitHub
-(repositório helenlins25-ux/cotacao-servicos, branch main). Antes de qualquer coisa, clone o
+(repositório PRIVADO helenlins25-ux/cotacao-servicos, branch main). Antes de qualquer coisa, clone o
 repositório e leia por inteiro o arquivo PROMPT_CONTINUIDADE.md e o README.md. Eles descrevem a
 arquitetura, as regras de negócio, as armadilhas já encontradas e como testar.
+Se não conseguir clonar, me avise: significa que o GitHub ainda não está conectado nesta conta
+(Settings → Integrations → Connect to GitHub, com acesso ao repositório acima).
 
 Regras de trabalho:
 - Responda sempre em português do Brasil, em linguagem simples (a usuária não é desenvolvedora).
