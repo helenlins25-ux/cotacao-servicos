@@ -40,12 +40,11 @@ function layout(title, body, externo = false) {
       + item('/financeiro', '💳', 'Financeiro', /^\/financeiro(\/(contas|indicadores))?$/)
       + item('/parceiros', '🤝', 'Parceiros', /^\/parceiros/);
   const ehAdm = _usuarioAtual && _usuarioAtual.perfil === 'adm';
+  const inicial = String(_usuarioAtual?.nome || '?').trim().charAt(0).toUpperCase() || '?';
   const rodapeLateral = `
-        ${_usuarioAtual ? `<div class="usuario">👤 ${esc(_usuarioAtual.nome)}<br><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div>` : ''}
-        ${ehAdm ? item('/usuarios', '👥', 'Usuários', /^\/usuarios/) : ''}
-        ${ehAdm ? item('/admin/dados', '🧹', 'Limpar dados', /^\/admin/) : ''}
-        ${_usuarioAtual ? item('/minha-senha', '🔑', 'Minha senha', /^\/minha-senha/) : ''}
-        ${_usuarioAtual ? '<a href="/logout"><span class="ico">🚪</span>Sair</a>' : ''}`;
+        ${_usuarioAtual ? `<div class="usuario"><div class="avatar">${esc(inicial)}</div><div class="u-txt"><strong>${esc(_usuarioAtual.nome)}</strong><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div></div>` : ''}
+        ${ehAdm ? `<div class="rodape-titulo">Administração</div>${item('/usuarios', '👥', 'Usuários', /^\/usuarios/)}${item('/admin/dados', '🧹', 'Limpar dados', /^\/admin/)}` : ''}
+        ${_usuarioAtual ? `<div class="rodape-acoes"><a href="/minha-senha" class="${/^\/minha-senha/.test(caminho) ? 'ativo' : ''}">🔑 Minha senha</a><a href="/logout">🚪 Sair</a></div>` : ''}`;
 
   return `<!DOCTYPE html>
 <html lang="pt-br">
@@ -159,18 +158,29 @@ function layout(title, body, externo = false) {
     .sidebar { width:248px; flex:0 0 248px; position:sticky; top:0; height:100vh; overflow-y:auto;
       display:flex; flex-direction:column; color:#fff; border-right:3px solid var(--ouro);
       background:linear-gradient(180deg, var(--preto) 0%, var(--grafite) 100%); }
-    .sidebar .marca { padding:18px 16px 12px; display:flex; justify-content:center; }
-    .sidebar .marca img { height:64px !important; }
-    .sidebar .modulos { margin:4px 12px 14px; }
+    .sidebar { scrollbar-width:thin; scrollbar-color:rgba(212,175,55,.35) transparent; }
+    .sidebar .marca { padding:14px 16px 8px; display:flex; justify-content:center; }
+    .sidebar .marca img { height:56px !important; }
+    .sidebar .modulos { margin:4px 12px 12px; }
+    .sidebar .modulos a { display:flex; align-items:center; justify-content:center; gap:6px; padding:8px 6px; white-space:nowrap; font-size:14px; }
+    .sidebar .menu-titulo { padding:2px 22px 6px; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#8b94a5; }
     .sidebar nav { display:flex; flex-direction:column; gap:2px; padding:0 10px; }
-    .sidebar a { display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:8px;
-      color:#d8dce3; text-decoration:none; font-size:15px; }
+    .sidebar a { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:8px;
+      color:#d8dce3; text-decoration:none; font-size:14.5px; }
     .sidebar nav a:hover, .sidebar .rodape a:hover { background:rgba(212,175,55,.15); color:#fff; }
     .sidebar nav a.ativo, .sidebar .rodape a.ativo { background:rgba(212,175,55,.22); color:var(--ouro-claro); font-weight:700; box-shadow:inset 3px 0 0 var(--ouro); }
     .sidebar .ico { width:22px; text-align:center; flex:0 0 22px; }
-    .sidebar .rodape { margin-top:auto; padding:12px 10px 16px; border-top:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:2px; }
-    .sidebar .usuario { font-size:13px; padding:4px 12px 10px; color:#e5e7eb; word-break:break-word; }
-    .sidebar .usuario span { color:#9aa3b2; font-size:12px; }
+    .sidebar .rodape { margin-top:auto; padding:12px 10px 14px; border-top:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:2px; }
+    .sidebar .usuario { display:flex; align-items:center; gap:10px; padding:6px 8px 10px; color:#e5e7eb; }
+    .sidebar .usuario .avatar { flex:0 0 36px; width:36px; height:36px; border-radius:50%; background:var(--ouro); color:#111317; font-weight:800; font-size:16px; display:flex; align-items:center; justify-content:center; }
+    .sidebar .usuario .u-txt { min-width:0; display:flex; flex-direction:column; line-height:1.25; }
+    .sidebar .usuario strong { font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .sidebar .usuario .u-txt span { color:#9aa3b2; font-size:12px; }
+    .sidebar .rodape-titulo { padding:6px 12px 2px; font-size:11px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#8b94a5; }
+    .sidebar .rodape-acoes { display:flex; gap:6px; margin-top:8px; }
+    .sidebar .rodape-acoes a { flex:1; justify-content:center; gap:6px; padding:8px 6px; font-size:13px; white-space:nowrap; border:1px solid rgba(255,255,255,.16); }
+    .sidebar .rodape-acoes a:hover { border-color:var(--ouro); background:rgba(212,175,55,.15); color:#fff; }
+    .sidebar .rodape-acoes a.ativo { border-color:var(--ouro); }
     .conteudo { flex:1; min-width:0; display:flex; flex-direction:column; }
     .conteudo .container { width:100%; flex:1; }
     .topbar, .overlay { display:none; }
@@ -248,6 +258,7 @@ function layout(title, body, externo = false) {
         <a href="/leads/painel" class="${modulo === 'leads' ? 'ativo' : ''}">🎯 Leads</a>
         <a href="/" class="${modulo === 'cotacao' ? 'ativo' : ''}">📦 Cotação</a>
       </div>
+      <div class="menu-titulo">${modulo === 'leads' ? 'Leads' : 'Cotações'}</div>
       <nav>${menuModulo}</nav>
       <div class="rodape">${rodapeLateral}
       </div>
