@@ -1107,6 +1107,16 @@ export function paginaLeadsPainel(p) {
   `);
 }
 
+const cnpjFmt = (v) => {
+  const c = String(v ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c;
+};
+const tagSituacao = (sit) => {
+  if (!sit) return '<span class="muted">—</span>';
+  const ativa = /ativa/i.test(sit);
+  return `<span class="tag ${ativa ? 'fechada' : 'em_andamento'}">${ativa ? '✅' : '⚠'} ${esc(sit)}</span>`;
+};
+
 export function paginaLeadsLista(lista, filtros, ctx) {
   const { comerciais, hoje, msg } = ctx;
   const optsCom = ['<option value="">Todos</option>']
@@ -1117,7 +1127,7 @@ export function paginaLeadsLista(lista, filtros, ctx) {
   const linhas = lista.map((l) => `
     <tr>
       <td><a href="/leads/${l.id}">#${l.id}</a></td>
-      <td><strong>${esc(l.empresa)}</strong><br><span class="muted">${esc(l.contato || '')}</span></td>
+      <td><strong>${esc(l.empresa)}</strong>${l.cnpj ? `<br><span class="muted">CNPJ ${esc(cnpjFmt(l.cnpj))}</span>` : ''}<br><span class="muted">${esc(l.contato || '')}</span></td>
       <td>${esc(l.telefone || '—')}</td>
       <td>${esc(l.origem || '—')}</td>
       <td>${esc(l.comercial)}</td>
@@ -1131,7 +1141,7 @@ export function paginaLeadsLista(lista, filtros, ctx) {
     <div class="card">
       <form method="get" action="/leads">
         <div class="row">
-          <div><label>Buscar</label><input name="q" value="${esc(filtros.q || '')}" placeholder="Empresa, contato, telefone ou e-mail"></div>
+          <div><label>Buscar</label><input name="q" value="${esc(filtros.q || '')}" placeholder="Empresa, CNPJ, contato, telefone ou e-mail"></div>
           <div><label>Etapa</label><select name="etapa">${optsEt}</select></div>
           <div><label>Comercial</label><select name="comercial">${optsCom}</select></div>
         </div>
@@ -1155,13 +1165,6 @@ function camposLead(l, comerciais) {
     .concat(comerciais.map((c) => `<option value="${esc(c)}" ${l?.comercial === c ? 'selected' : ''}>${esc(c)}</option>`)).join('');
   const optsOri = ['<option value="">Selecione...</option>']
     .concat(ORIGENS.map((o) => `<option value="${esc(o)}" ${l?.origem === o ? 'selected' : ''}>${esc(o)}</option>`)).join('');
-  const temInfo = l && (l.razao_social || l.endereco || l.atividade || l.situacao_cadastral);
-  const infoInicial = temInfo ? [
-    l.razao_social ? `<div><strong>Razão social:</strong> ${esc(l.razao_social)}</div>` : '',
-    l.situacao_cadastral ? `<div><strong>Situação cadastral:</strong> ${esc(l.situacao_cadastral)}</div>` : '',
-    l.atividade ? `<div><strong>Atividade:</strong> ${esc(l.atividade)}</div>` : '',
-    l.endereco ? `<div><strong>Endereço:</strong> ${esc(l.endereco)}</div>` : '',
-  ].join('') : '';
   const cnpjMostrado = (() => {
     const c = String(l?.cnpj ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     return c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c;
@@ -1175,12 +1178,15 @@ function camposLead(l, comerciais) {
           <button type="button" id="cnpj-buscar" style="white-space:nowrap">🔍 Buscar dados</button>
         </div>
         <div id="cnpj-msg" class="muted" style="margin-top:4px"></div>
-        <input type="hidden" name="razao_social" value="${v('razao_social')}">
-        <input type="hidden" name="endereco" value="${v('endereco')}">
-        <input type="hidden" name="atividade" value="${v('atividade')}">
-        <input type="hidden" name="situacao_cadastral" value="${v('situacao_cadastral')}">
-        <div id="cnpj-info" style="${temInfo ? '' : 'display:none;'}margin-top:8px;background:#f8fafc;border:1px solid var(--borda);border-radius:10px;padding:10px 14px;font-size:14px">${infoInicial}</div>
       </div>
+    </div>
+    <div class="row">
+      <div style="flex:2"><label>Razão social</label><input name="razao_social" maxlength="200" value="${v('razao_social')}" placeholder="Preenchido pelo CNPJ"></div>
+      <div><label>Situação cadastral</label><input name="situacao_cadastral" maxlength="60" value="${v('situacao_cadastral')}" placeholder="Ex: ATIVA"></div>
+    </div>
+    <div class="row">
+      <div><label>Atividade principal</label><input name="atividade" maxlength="200" value="${v('atividade')}" placeholder="Preenchido pelo CNPJ"></div>
+      <div><label>Endereço</label><input name="endereco" maxlength="300" value="${v('endereco')}" placeholder="Rua, número, bairro, cidade/UF, CEP"></div>
     </div>
     <div class="row">
       <div><label>Empresa *</label><input name="empresa" required value="${v('empresa')}" placeholder="Nome da empresa"></div>
@@ -1204,7 +1210,7 @@ function camposLead(l, comerciais) {
     // Consulta de CNPJ: mascara, validacao e preenchimento automatico do cadastro (dados da Receita Federal)
     (function () {
       var campo = document.getElementById('cnpj-campo'), btn = document.getElementById('cnpj-buscar'),
-          msg = document.getElementById('cnpj-msg'), info = document.getElementById('cnpj-info');
+          msg = document.getElementById('cnpj-msg');
       if (!campo || !btn) return;
       var form = campo.form, ultimo = '';
       function f(nome) { return form.elements[nome]; }
@@ -1228,15 +1234,6 @@ function camposLead(l, comerciais) {
         return c.slice(12) === '' + d1 + d2;
       }
       function aviso(texto, cor) { msg.textContent = texto; msg.style.color = cor || ''; }
-      function mostrarInfo(d) {
-        info.innerHTML = '';
-        [['Razão social', d.razao_social], ['Situação cadastral', d.situacao], ['Atividade', d.atividade], ['Endereço', d.endereco]].forEach(function (p) {
-          if (!p[1]) return;
-          var div = document.createElement('div'), b = document.createElement('strong');
-          b.textContent = p[0] + ': '; div.appendChild(b); div.appendChild(document.createTextNode(p[1])); info.appendChild(div);
-        });
-        info.style.display = info.children.length ? '' : 'none';
-      }
       function buscar() {
         var c = limpar(campo.value);
         if (!valido(c)) { aviso(c.length === 14 ? '❌ CNPJ inválido. Confira os números.' : 'Digite os 14 caracteres do CNPJ.', '#b91c1c'); return; }
@@ -1252,10 +1249,10 @@ function camposLead(l, comerciais) {
               if (!el.value || el.dataset.auto === '1') { el.value = valor || ''; el.dataset.auto = valor ? '1' : ''; }
             }
             preencher(emp, d.empresa); preencher(tel, d.telefone); preencher(em, d.email);
+            // dados da Receita: sempre refletem o CNPJ consultado
             f('razao_social').value = d.razao_social || ''; f('endereco').value = d.endereco || '';
             f('atividade').value = d.atividade || ''; f('situacao_cadastral').value = d.situacao || '';
             campo.value = d.cnpj_formatado || mascara(c);
-            mostrarInfo(d);
             var ativa = !d.situacao || /ativa/i.test(d.situacao);
             if (d.leadExistente) {
               msg.innerHTML = ''; var a = document.createElement('a'); a.href = '/leads/' + d.leadExistente.id; a.target = '_blank';
@@ -1345,6 +1342,19 @@ export function paginaLeadDetalhe(l, contatos, ctx) {
     ${aviso ? `<div class="ok">${esc(aviso)}</div><br>` : ''}
     ${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
     <div class="card">
+      ${(l.cnpj || l.razao_social || l.situacao_cadastral || l.atividade || l.endereco) ? `
+      <h2 style="margin-top:0">🏢 Dados da empresa <span class="muted" style="font-size:12px;font-weight:400">(Receita Federal)</span></h2>
+      <div class="row">
+        <div><label>CNPJ</label>${l.cnpj ? esc(cnpjFmt(l.cnpj)) : '—'}</div>
+        <div style="flex:2"><label>Razão social</label>${esc(l.razao_social || '—')}</div>
+        <div><label>Situação cadastral</label>${tagSituacao(l.situacao_cadastral)}</div>
+      </div>
+      <div class="row">
+        <div><label>Atividade principal</label>${esc(l.atividade || '—')}</div>
+        <div><label>Endereço</label>${esc(l.endereco || '—')}</div>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--borda);margin:16px 0">
+      <h2 style="margin-top:0">👤 Contato</h2>` : ''}
       <div class="row">
         <div><label>Contato</label>${esc(l.contato || '—')}</div>
         <div><label>Telefone</label>${esc(l.telefone || '—')}</div>

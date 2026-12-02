@@ -645,7 +645,7 @@ async function handler(req, res) {
       if (filtros.comercial) lista = lista.filter((l) => l.comercial === filtros.comercial);
       if (filtros.q) {
         const q = filtros.q.toLowerCase();
-        lista = lista.filter((l) => [l.empresa, l.contato, l.telefone, l.email].some((x) => String(x || '').toLowerCase().includes(q)));
+        lista = lista.filter((l) => [l.empresa, l.contato, l.telefone, l.email, l.cnpj, l.razao_social].some((x) => String(x || '').toLowerCase().includes(q.replace(/[.\/-]/g, '').length >= 5 && /^[\d.\/-]+$/.test(q) ? q.replace(/[.\/-]/g, '') : q)));
       }
       const msg = url.searchParams.get('excluido') ? 'Lead excluído com sucesso.' : null;
       return html(res, views.paginaLeadsLista(lista, filtros, { comerciais: negocio.COMERCIAIS, hoje: leadsMod.hojeISO(TZ_OFFSET_HORAS), msg }));
