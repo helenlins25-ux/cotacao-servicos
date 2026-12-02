@@ -35,7 +35,7 @@ function layout(title, body, externo = false) {
     : item('/', '📊', 'Dashboard', /^\/$/)
       + item('/cotacoes', '📋', 'Cotações', /^\/cotacoes(\/\d+.*)?$/)
       + item('/cotacoes/nova', '➕', 'Nova cotação', /^\/cotacoes\/nova$/)
-      + item('/financeiro', '💳', 'Financeiro', /^\/financeiro$/)
+      + item('/financeiro', '💳', 'Financeiro', /^\/financeiro(\/contas)?$/)
       + item('/parceiros', '🤝', 'Parceiros', /^\/parceiros/);
   const ehAdm = _usuarioAtual && _usuarioAtual.perfil === 'adm';
   const rodapeLateral = `
@@ -701,6 +701,15 @@ const paraInputData = (d) => {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '';
 };
 
+// Abas do Financeiro: Contas a receber (cotacoes) | Contas a pagar (despesas da empresa, so ADM)
+function abasFinanceiro(ativa) {
+  const ctx = contexto.getStore() || {};
+  const ehAdm = ctx.usuario && ctx.usuario.perfil === 'adm';
+  const aba = (href, rot, id) =>
+    `<a href="${href}" class="btn" style="${ativa === id ? '' : 'background:#e2e8f0;color:#334155;border-color:#cbd5e1'}">${rot}</a>`;
+  return `<p style="display:flex;gap:8px;flex-wrap:wrap">${aba('/financeiro', '📥 Contas a receber (cotações)', 'receber')}${ehAdm ? aba('/financeiro/contas', '📤 Contas a pagar (empresa)', 'pagar') : ''}</p>`;
+}
+
 export function paginaFinanceiro(fin, msg) {
   const { itens, totais } = fin;
 
@@ -755,6 +764,7 @@ export function paginaFinanceiro(fin, msg) {
 
   return layout('Financeiro', `
     <h1>💳 Financeiro</h1>
+    ${abasFinanceiro('receber')}
     ${msg ? `<div class="ok">${msg}</div><br>` : ''}
     <p>
       <a class="btn" href="/financeiro/relatorio?por=cliente">📊 Relatório por Cliente</a>
@@ -784,6 +794,83 @@ export function paginaFinanceiro(fin, msg) {
   `);
 }
 
+
+
+// ---------------- CONTAS A PAGAR (despesas da empresa - so ADM) ----------------
+const CATEGORIAS_DESPESA = ['Alvará / Taxas', 'Internet / Telefone', 'Aluguel', 'Salários / Encargos', 'Impostos', 'Contador', 'Sistemas / Software', 'Marketing', 'Outros'];
+export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg }) {
+  const linhas = lista.map((d) => {
+    const paga = Boolean(d.pagoDia);
+    const vencida = !paga && d.venc < hoje;
+    const situ = paga
+      ? `<span class="tag fechada">✅ Paga em ${fmtDataSimples(d.pagoDia)}</span>`
+      : vencida ? '<span class="tag" style="background:#fee2e2;color:#991b1b">⚠ Vencida</span>' : '<span class="tag em_andamento">⏳ A pagar</span>';
+    const acao = `
+      <form method="post" action="/financeiro/contas/${d.id}/pagar" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <input type="hidden" name="pago" value="${paga ? 'nao' : 'sim'}">
+        ${paga ? '' : `<input type="date" name="pago_em" value="${esc(hoje)}" style="padding:5px">`}
+        <button type="submit" style="padding:6px 12px;font-size:13px">${paga ? '↩ Desfazer pagamento' : '✔ Marcar como paga'}</button>
+      </form>`;
+    const excluir = `
+      <form method="post" action="/financeiro/contas/${d.id}/excluir" style="margin:6px 0 0" onsubmit="return confirm('Excluir esta conta?')">
+        <button type="submit" style="padding:5px 10px;font-size:12px;background:#fff;color:#b91c1c;border:1px solid #fca5a5">🗑 Excluir</button>
+      </form>`;
+    return `<tr${vencida ? ' style="background:#fff7f7"' : ''}>
+      <td>${fmtDataSimples(d.venc)}</td>
+      <td><strong>${esc(d.descricao)}</strong><br><span class="muted">${esc(d.categoria) || 'Sem categoria'}</span></td>
+      <td>${fmtMoeda(d.valor)}</td>
+      <td>${situ}</td>
+      <td>${acao}${excluir}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">Nenhuma conta encontrada.</td></tr>';
+
+  const totalLista = lista.reduce((s, d) => s + Number(d.valor), 0);
+  const opt = (v, t) => `<option value="${v}" ${situacao === v ? 'selected' : ''}>${t}</option>`;
+  const cats = CATEGORIAS_DESPESA.map((c) => `<option value="${esc(c)}">`).join('');
+
+  return layout('Contas a pagar', `
+    <h1>💳 Financeiro</h1>
+    ${abasFinanceiro('pagar')}
+    ${msg ? `<div class="ok">${msg}</div><br>` : ''}
+    <div class="kpis">
+      <div class="kpi verd"><div class="n">${fmtMoeda(resumo.aReceber)}</div><div class="l">A receber (cotações)</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(resumo.despesasAbertas)}</div><div class="l">A pagar: contas da empresa</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(resumo.profitParceiros)}</div><div class="l">A pagar: profit dos parceiros</div></div>
+      <div class="kpi ${resumo.saldo >= 0 ? 'verd' : 'amar'}"><div class="n" style="${resumo.saldo < 0 ? 'color:#b91c1c' : ''}">${fmtMoeda(resumo.saldo)}</div><div class="l">Saldo previsto (a receber − a pagar)</div></div>
+    </div>
+    <p class="muted" style="margin-top:8px">${resumo.qtdVencidas > 0 ? `⚠ <strong>${resumo.qtdVencidas} conta(s) vencida(s)</strong> somando ${fmtMoeda(resumo.vencidas)}. ` : ''}Pago neste mês: ${fmtMoeda(resumo.pagasMes)}. O "a receber" considera o faturamento bruto das cotações fechadas ainda não recebido.</p>
+    <br>
+    <div class="card">
+      <h2>➕ Nova conta a pagar</h2>
+      <form method="post" action="/financeiro/contas">
+        <div class="row">
+          <div style="flex:2"><label>Descrição</label><input name="descricao" required maxlength="200" placeholder="Ex: Taxa de alvará, Internet..."></div>
+          <div><label>Categoria</label><input name="categoria" list="cats-despesa" maxlength="80" placeholder="Escolha ou digite"><datalist id="cats-despesa">${cats}</datalist></div>
+        </div>
+        <div class="row">
+          <div><label>Valor (R$)</label><input name="valor" type="number" step="0.01" min="0.01" required placeholder="0,00"></div>
+          <div><label>Vencimento</label><input name="vencimento" type="date" required value="${esc(hoje)}"></div>
+          <div><label>Repetir por quantos meses? <span class="muted">(1 = só uma vez)</span></label><input name="repetir" type="number" min="1" max="36" value="1"></div>
+        </div>
+        <br><button type="submit">Adicionar</button>
+      </form>
+    </div>
+    <br>
+    <div class="card">
+      <h2>Contas lançadas</h2>
+      <form method="get" action="/financeiro/contas" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 12px">
+        <div><label style="margin:0 0 2px">Situação</label><select name="situacao" style="padding:6px">${opt('todas', 'Todas')}${opt('aberto', 'Em aberto')}${opt('pago', 'Pagas')}</select></div>
+        <div><label style="margin:0 0 2px">Mês de vencimento</label><input type="month" name="mes" value="${esc(mes)}" style="padding:6px"></div>
+        <button type="submit" style="padding:7px 14px;font-size:13px">Filtrar</button>
+        <a class="btn" style="background:#475569" href="/financeiro/contas">Limpar</a>
+      </form>
+      <div class="tabela-wrap"><table>
+        <thead><tr><th>Vencimento</th><th>Conta</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
+        <tbody>${linhas}
+        <tr><td colspan="2"><strong>Total listado</strong></td><td><strong>${fmtMoeda(totalLista)}</strong></td><td colspan="2"></td></tr></tbody>
+      </table></div>
+    </div>
+  `);
+}
 
 // ---------------- RELATORIO FINANCEIRO por Cliente / Parceiro (interno) ----------------
 export function paginaRelatorioFinanceiro(r) {

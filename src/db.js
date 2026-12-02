@@ -116,9 +116,36 @@ export async function inicializarBanco() {
       criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // Contas a pagar da empresa (alvara, internet, aluguel...): independentes das cotacoes
+  await query(`
+    CREATE TABLE IF NOT EXISTS despesas (
+      id         SERIAL PRIMARY KEY,
+      descricao  TEXT NOT NULL,
+      categoria  TEXT,
+      valor      NUMERIC NOT NULL,
+      vencimento DATE NOT NULL,
+      pago_em    DATE,
+      criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
   // Vinculo Lead -> Cotacao (opcional). Se o lead for excluido, a cotacao e mantida (lead_id vira nulo).
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL`);
 }
+
+// ---------- Contas a pagar (despesas da empresa) ----------
+export const despesas = {
+  listar: async () => (await query('SELECT * FROM despesas ORDER BY vencimento, id')).rows,
+  obter: async (id) => (await query('SELECT * FROM despesas WHERE id = $1', [Number(id)])).rows[0],
+  criar: async (d) =>
+    (await query(
+      'INSERT INTO despesas (descricao, categoria, valor, vencimento) VALUES ($1,$2,$3,$4) RETURNING *',
+      [d.descricao, d.categoria || null, d.valor, d.vencimento]
+    )).rows[0],
+  // pago_em = "YYYY-MM-DD" ou null (volta para "a pagar")
+  marcarPaga: async (id, pago_em) =>
+    (await query('UPDATE despesas SET pago_em = $2 WHERE id = $1 RETURNING *', [Number(id), pago_em || null])).rows[0],
+  excluir: async (id) => { await query('DELETE FROM despesas WHERE id = $1', [Number(id)]); },
+};
 
 // ---------- Leads ----------
 export const leads = {

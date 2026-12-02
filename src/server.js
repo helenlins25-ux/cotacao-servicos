@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inicializarBanco, parceiros, cotacoes, convites, usuarios, leads, leadContatos } from './db.js';
+import { inicializarBanco, parceiros, cotacoes, convites, usuarios, leads, leadContatos, despesas } from './db.js';
 import * as leadsMod from './leads.js';
 import { enviarEmail, mailMode } from './mailer.js';
 import * as negocio from './negocio.js';
@@ -442,6 +442,10 @@ async function handler(req, res) {
     if (path.startsWith('/usuarios') && sessao && sessao.perfil !== 'adm') {
       return html(res, views.paginaSimples('Acesso negado', 'Apenas administradores podem gerenciar usuários. <a href="/">Voltar</a>'), 403);
     }
+    // Contas a pagar da empresa: so ADM.
+    if (path.startsWith('/financeiro/contas') && sessao && sessao.perfil !== 'adm') {
+      return html(res, views.paginaSimples('Acesso negado', 'Apenas administradores acessam as contas a pagar. <a href="/financeiro">Voltar</a>'), 403);
+    }
     // ======== FIM AUTENTICACAO ========
 
     // Quem usa o sistema tambem dispara as tarefas (no maximo a cada 5 min, sem travar a tela).
@@ -480,6 +484,68 @@ async function handler(req, res) {
       const sig = await negocio.assinaturaDados();
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ sig }));
+    }
+
+    // ---- Contas a pagar da empresa (so ADM) ----
+    if (metodo === 'GET' && path === '/financeiro/contas') {
+      const hoje = agoraBrasilia().toISOString().slice(0, 10);
+      const situacao = ['aberto', 'pago'].includes(url.searchParams.get('situacao')) ? url.searchParams.get('situacao') : 'todas';
+      const mesParam = /^\d{4}-\d{2}$/.test(url.searchParams.get('mes') || '') ? url.searchParams.get('mes') : '';
+      const todas = (await despesas.listar()).map((d) => ({ ...d, venc: diaIso(d.vencimento), pagoDia: diaIso(d.pago_em) }));
+      const fin = await negocio.calcularFinanceiro();
+      const aberto = todas.filter((d) => !d.pagoDia);
+      const resumo = {
+        aReceber: fin.totais.aReceber,
+        profitParceiros: fin.totais.aPagar,
+        despesasAbertas: aberto.reduce((s, d) => s + Number(d.valor), 0),
+        vencidas: aberto.filter((d) => d.venc < hoje).reduce((s, d) => s + Number(d.valor), 0),
+        qtdVencidas: aberto.filter((d) => d.venc < hoje).length,
+        pagasMes: todas.filter((d) => d.pagoDia.slice(0, 7) === hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
+      };
+      resumo.saldo = resumo.aReceber - resumo.despesasAbertas - resumo.profitParceiros;
+      let lista = todas;
+      if (situacao === 'aberto') lista = lista.filter((d) => !d.pagoDia);
+      if (situacao === 'pago') lista = lista.filter((d) => d.pagoDia);
+      if (mesParam) lista = lista.filter((d) => d.venc.slice(0, 7) === mesParam);
+      const msg = url.searchParams.get('ok') ? 'Contas a pagar atualizadas com sucesso!' : null;
+      return html(res, views.paginaContasPagar({ lista, resumo, situacao, mes: mesParam, hoje, msg }));
+    }
+    if (metodo === 'POST' && path === '/financeiro/contas') {
+      const b = await lerBody(req);
+      const descricao = String(b.descricao || '').trim().slice(0, 200);
+      const categoria = String(b.categoria || '').trim().slice(0, 80);
+      const valor = Math.round(Number(String(b.valor || '').replace(',', '.')) * 100) / 100;
+      const venc = String(b.vencimento || '');
+      let repetir = Math.floor(Number(b.repetir || 1));
+      if (!Number.isFinite(repetir) || repetir < 1) repetir = 1;
+      if (repetir > 36) repetir = 36;
+      if (!descricao || !Number.isFinite(valor) || valor <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(venc)) {
+        return html(res, views.paginaSimples('Erro', 'Informe descrição, valor maior que zero e vencimento. <a href="/financeiro/contas">Voltar</a>'), 400);
+      }
+      // repete mensalmente (mantem o dia; em meses mais curtos usa o ultimo dia)
+      const [ano, mes, dia] = venc.split('-').map(Number);
+      for (let i = 0; i < repetir; i++) {
+        const total = (mes - 1) + i;
+        const a = ano + Math.floor(total / 12), m = (total % 12) + 1;
+        const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+        const d = `${a}-${String(m).padStart(2, '0')}-${String(Math.min(dia, ultimo)).padStart(2, '0')}`;
+        await despesas.criar({ descricao: repetir > 1 ? `${descricao} (${i + 1}/${repetir})` : descricao, categoria, valor, vencimento: d });
+      }
+      return redirect(res, '/financeiro/contas?ok=1');
+    }
+    let mDesp = path.match(/^\/financeiro\/contas\/(\d+)\/(pagar|excluir)$/);
+    if (metodo === 'POST' && mDesp) {
+      const d = await despesas.obter(mDesp[1]);
+      if (!d) return html(res, views.paginaSimples('Não encontrada', 'Conta não encontrada. <a href="/financeiro/contas">Voltar</a>'), 404);
+      if (mDesp[2] === 'excluir') {
+        await despesas.excluir(d.id);
+      } else {
+        const b = await lerBody(req);
+        const hoje = agoraBrasilia().toISOString().slice(0, 10);
+        const dataOk = /^\d{4}-\d{2}-\d{2}$/.test(String(b.pago_em || '')) ? b.pago_em : hoje;
+        await despesas.marcarPaga(d.id, b.pago === 'sim' ? dataOk : null);
+      }
+      return redirect(res, '/financeiro/contas?ok=1');
     }
 
     // ---- Financeiro (interno: ADM + Comercial) ----
