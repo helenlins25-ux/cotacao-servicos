@@ -799,7 +799,8 @@ export function paginaFinanceiro(fin, msg) {
 // ---------------- CONTAS A PAGAR (despesas da empresa - so ADM) ----------------
 const CATEGORIAS_DESPESA = ['Alvará / Taxas', 'Internet / Telefone', 'Aluguel', 'Salários / Encargos', 'Impostos', 'Contador', 'Sistemas / Software', 'Marketing', 'Outros'];
 export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg }) {
-  const linhas = lista.map((d) => {
+  // Uma linha de conta (parcela ou conta unica). gk = chave do grupo (parcelas ficam escondidas ate expandir).
+  const linhaConta = (d, gk) => {
     const paga = Boolean(d.pagoDia);
     const vencida = !paga && d.venc < hoje;
     const situ = paga
@@ -815,13 +816,52 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg }) {
       <form method="post" action="/financeiro/contas/${d.id}/excluir" style="margin:6px 0 0" onsubmit="return confirm('Excluir esta conta?')">
         <button type="submit" style="padding:5px 10px;font-size:12px;background:#fff;color:#b91c1c;border:1px solid #fca5a5">🗑 Excluir</button>
       </form>`;
-    return `<tr${vencida ? ' style="background:#fff7f7"' : ''}>
+    const estilo = `${gk ? 'display:none;' : ''}${vencida ? 'background:#fff7f7' : ''}`;
+    return `<tr${gk ? ` class="parcela" data-g="${esc(gk)}"` : ''}${estilo ? ` style="${estilo}"` : ''}>
       <td>${fmtDataSimples(d.venc)}</td>
-      <td><strong>${esc(d.descricao)}</strong><br><span class="muted">${esc(d.categoria) || 'Sem categoria'}</span></td>
+      <td>${gk ? '<span class="muted">↳</span> ' : ''}<strong>${esc(d.descricao)}</strong><br><span class="muted">${esc(d.categoria) || 'Sem categoria'}</span></td>
       <td>${fmtMoeda(d.valor)}</td>
       <td>${situ}</td>
       <td>${acao}${excluir}</td></tr>`;
-  }).join('') || '<tr><td colspan="5" class="muted">Nenhuma conta encontrada.</td></tr>';
+  };
+
+  // Agrupa parcelas "Nome (i/n)" da mesma conta (mesmo nome, total de parcelas e categoria)
+  const grupos = new Map();
+  const ordem = [];
+  for (const d of lista) {
+    const m = String(d.descricao).match(/^(.*) \((\d+)\/(\d+)\)$/);
+    if (!m) { ordem.push({ unica: d }); continue; }
+    const chave = `${m[1]}|${m[3]}|${d.categoria || ''}`;
+    if (!grupos.has(chave)) { const g = { chave, nome: m[1], total: Number(m[3]), categoria: d.categoria, itens: [] }; grupos.set(chave, g); ordem.push({ grupo: g }); }
+    grupos.get(chave).itens.push(d);
+  }
+  // grupo com uma unica parcela listada (ex.: filtro) aparece como linha comum
+  for (let i = 0; i < ordem.length; i++) {
+    if (ordem[i].grupo && ordem[i].grupo.itens.length === 1) ordem[i] = { unica: ordem[i].grupo.itens[0] };
+  }
+  const cabecalhoGrupo = (g) => {
+    const itens = g.itens;
+    const pagas = itens.filter((d) => d.pagoDia).length;
+    const abertas = itens.filter((d) => !d.pagoDia);
+    const venc = abertas.filter((d) => d.venc < hoje).length;
+    const proxima = abertas[0];
+    const soma = itens.reduce((s, d) => s + Number(d.valor), 0);
+    const situ = abertas.length === 0
+      ? '<span class="tag fechada">✅ Todas pagas</span>'
+      : venc > 0 ? `<span class="tag" style="background:#fee2e2;color:#991b1b">⚠ ${venc} vencida(s)</span>`
+      : `<span class="tag em_andamento">⏳ ${abertas.length} a pagar</span>`;
+    return `<tr class="grupo-cab" data-g="${esc(g.chave)}" data-k="${esc(g.chave)}" style="background:#faf8f2;cursor:pointer" onclick="alternarGrupo(this.dataset.k)">
+      <td>${proxima ? fmtDataSimples(proxima.venc) : '—'}<br><span class="muted">${proxima ? 'próxima parcela' : ''}</span></td>
+      <td><strong><span class="seta">▶</span> ${esc(g.nome)}</strong><br><span class="muted">${itens.length} parcela(s) listada(s) de ${g.total} · ${pagas} paga(s) · ${esc(g.categoria) || 'Sem categoria'}</span></td>
+      <td>${proxima ? fmtMoeda(proxima.valor) : fmtMoeda(itens[0].valor)}<br><span class="muted">total ${fmtMoeda(soma)}</span></td>
+      <td>${situ}</td>
+      <td><button type="button" class="rot" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1" onclick="event.stopPropagation();alternarGrupo(this.closest('tr').dataset.k)">Expandir</button></td></tr>`;
+  };
+  const linhas = ordem.map((o) => o.unica
+    ? linhaConta(o.unica, null)
+    : cabecalhoGrupo(o.grupo) + o.grupo.itens.map((d) => linhaConta(d, o.grupo.chave)).join('')
+  ).join('') || '<tr><td colspan="5" class="muted">Nenhuma conta encontrada.</td></tr>';
+  const temGrupos = ordem.some((o) => o.grupo);
 
   const totalLista = lista.reduce((s, d) => s + Number(d.valor), 0);
   const opt = (v, t) => `<option value="${v}" ${situacao === v ? 'selected' : ''}>${t}</option>`;
@@ -863,12 +903,36 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg }) {
         <button type="submit" style="padding:7px 14px;font-size:13px">Filtrar</button>
         <a class="btn" style="background:#475569" href="/financeiro/contas">Limpar</a>
       </form>
+      ${temGrupos ? `<p style="margin:0 0 10px"><button type="button" onclick="todosGrupos(true)" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1">▼ Expandir todas as parcelas</button>
+        <button type="button" onclick="todosGrupos(false)" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1">▶ Recolher todas as parcelas</button></p>` : ''}
       <div class="tabela-wrap"><table>
         <thead><tr><th>Vencimento</th><th>Conta</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
         <tbody>${linhas}
         <tr><td colspan="2"><strong>Total listado</strong></td><td><strong>${fmtMoeda(totalLista)}</strong></td><td colspan="2"></td></tr></tbody>
       </table></div>
     </div>
+    <script>
+      // Recolher/expandir parcelas. O estado fica salvo no navegador (nao fecha ao marcar uma parcela como paga).
+      (function () {
+        var CH = 'contasGruposAbertos';
+        function lerAbertos() { try { return JSON.parse(localStorage.getItem(CH) || '[]'); } catch (e) { return []; } }
+        function salvar(l) { try { localStorage.setItem(CH, JSON.stringify(l)); } catch (e) {} }
+        function cabs() { return Array.prototype.slice.call(document.querySelectorAll('tr.grupo-cab')); }
+        function aplicar(cab, abrir) {
+          var k = cab.dataset.k;
+          Array.prototype.forEach.call(document.querySelectorAll('tr.parcela'), function (r) { if (r.dataset.g === k) r.style.display = abrir ? '' : 'none'; });
+          cab.querySelector('.seta').textContent = abrir ? '▼' : '▶';
+          cab.querySelector('.rot').textContent = abrir ? 'Recolher' : 'Expandir';
+        }
+        function marcar(k, abrir) { var l = lerAbertos().filter(function (x) { return x !== k; }); if (abrir) l.push(k); salvar(l); }
+        window.alternarGrupo = function (k) {
+          cabs().forEach(function (c) { if (c.dataset.k === k) { var abrir = c.querySelector('.seta').textContent === '▶'; aplicar(c, abrir); marcar(k, abrir); } });
+        };
+        window.todosGrupos = function (abrir) { cabs().forEach(function (c) { aplicar(c, abrir); marcar(c.dataset.k, abrir); }); };
+        var abertos = lerAbertos();
+        cabs().forEach(function (c) { if (abertos.indexOf(c.dataset.k) >= 0) aplicar(c, true); });
+      })();
+    </script>
   `);
 }
 
