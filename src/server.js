@@ -1,11 +1,11 @@
 // Servidor HTTP usando apenas a lib padrao do Node.js (sem express).
 import http from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inicializarBanco, parceiros, cotacoes, convites, usuarios, leads, leadContatos, despesas, solicitacoes, contagemTabelas, exportarTudo, limparDados } from './db.js';
+import { inicializarBanco, parceiros, cotacoes, convites, usuarios, leads, leadContatos, despesas, solicitacoes, redefinicoesSenha, contagemTabelas, exportarTudo, limparDados } from './db.js';
 import * as leadsMod from './leads.js';
 import { enviarEmail, mailMode } from './mailer.js';
 import * as negocio from './negocio.js';
@@ -322,6 +322,25 @@ async function registrarSolicitacao(b) {
 }
 const VEICULOS_SOLICITACAO = ['Fiorino', 'VUC', 'Van', 'Caminhão 3/4', 'Caminhão Toco', 'Caminhão Truck', 'Carreta', 'Bitrem'];
 
+// ---- Redefinicao / troca de senha ----
+const SENHA_MIN = 8;
+const hashToken = (t) => createHash('sha256').update(String(t)).digest('hex');
+const limitesSenha = new Map(); // chave (ip ou e-mail) -> horarios dos ultimos pedidos
+function limiteSenhaExcedido(chave, max) {
+  const agora = Date.now();
+  const lista = (limitesSenha.get(chave) || []).filter((t) => agora - t < 3600 * 1000);
+  const excedeu = lista.length >= max;
+  if (!excedeu) lista.push(agora);
+  limitesSenha.set(chave, lista);
+  return excedeu;
+}
+function validarNovaSenha(nova, confirmacao) {
+  if (String(nova || '').length < SENHA_MIN) return `A nova senha precisa ter pelo menos ${SENHA_MIN} caracteres.`;
+  if (String(nova).length > 200) return 'A nova senha é muito longa.';
+  if (nova !== confirmacao) return 'A confirmação não é igual à nova senha.';
+  return null;
+}
+
 // ---- Helpers do modulo Leads ----
 function lerDadosLead(b) {
   const t = (s) => String(s ?? '').trim();
@@ -493,7 +512,7 @@ async function handler(req, res) {
 
     // ======== AUTENTICACAO ========
     // Rotas publicas (sem login): link do parceiro (responder + veiculo) e a tela de login.
-    const ehRotaParceiro = /^\/responder\//.test(path) || /^\/veiculo\//.test(path) || /^\/solicitar(\/|$)/.test(path);
+    const ehRotaParceiro = /^\/responder\//.test(path) || /^\/veiculo\//.test(path) || /^\/solicitar(\/|$)/.test(path) || /^\/(esqueci-senha|redefinir-senha)(\/|$)/.test(path);
     const ehLogin = (path === '/login');
 
     // Sessao atual (se houver)
@@ -504,8 +523,9 @@ async function handler(req, res) {
 
     // ---- GET /login : mostra a tela de login ----
     if (metodo === 'GET' && ehLogin) {
+      const senhaOk = url.searchParams.get('senha') === 'ok';
       if (sessao) return redirect(res, '/');
-      return html(res, views.paginaLogin(url.searchParams.get('erro') ? 'E-mail ou senha incorretos.' : null));
+      return html(res, views.paginaLogin(url.searchParams.get('erro') ? 'E-mail ou senha incorretos.' : null, senhaOk ? 'Senha alterada com sucesso! Entre com a nova senha.' : null));
     }
     // ---- POST /login : autentica ----
     if (metodo === 'POST' && ehLogin) {
@@ -518,6 +538,50 @@ async function handler(req, res) {
       res.writeHead(302, { 'Set-Cookie': auth.cookieSessao(sid), Location: '/' });
       return res.end();
     }
+    // ---- Esqueci minha senha (PUBLICO): pede o e-mail e envia um link de uso unico ----
+    if (path === '/esqueci-senha') {
+      if (metodo === 'GET') return html(res, views.paginaEsqueciSenha({}));
+      if (metodo === 'POST') {
+        const b = await lerBody(req);
+        const email = String(b.email || '').trim().toLowerCase().slice(0, 150);
+        // resposta sempre igual (nao revela se o e-mail existe)
+        const resposta = () => html(res, views.paginaEsqueciSenha({ enviado: true }));
+        if (limiteSenhaExcedido(`ip:${ipDe(req)}`, 8) || (email && limiteSenhaExcedido(`em:${email}`, 3))) return resposta();
+        const u = email ? await usuarios.porEmail(email) : null;
+        if (u) {
+          const t = randomBytes(32).toString('hex');
+          await redefinicoesSenha.invalidarDoUsuario(u.id);
+          await redefinicoesSenha.criar(u.id, hashToken(t), new Date(Date.now() + 60 * 60 * 1000).toISOString());
+          const link = `${baseUrlDe(req)}/redefinir-senha/${t}`;
+          try {
+            await enviarEmail({
+              to: u.email, subject: 'Redefinição de senha — Stractton',
+              html: `<p>Olá, ${escH(u.nome)}!</p><p>Recebemos um pedido para redefinir a sua senha. Clique no link abaixo para criar uma nova (vale por <strong>1 hora</strong> e só pode ser usado uma vez):</p><p><a href="${link}">${link}</a></p><p>Se você não pediu isso, ignore este e-mail: a sua senha continua a mesma.</p>`,
+              text: `Ola, ${u.nome}! Para redefinir a sua senha acesse (vale por 1 hora, uso unico): ${link}\nSe voce nao pediu, ignore este e-mail.`,
+            });
+          } catch (e) { console.error('[SENHA] Falha ao enviar e-mail de redefinicao:', e.message); }
+        }
+        return resposta();
+      }
+    }
+    // ---- Link de redefinicao (PUBLICO): define a nova senha ----
+    let mRedef = path.match(/^\/redefinir-senha\/([a-f0-9]{64})$/i);
+    if (mRedef) {
+      const r = await redefinicoesSenha.porHash(hashToken(mRedef[1].toLowerCase()));
+      const valido = r && !r.usado_em && new Date(r.expira_em).getTime() > Date.now();
+      if (!valido) return html(res, views.paginaRedefinirSenha({ invalido: true }), 410);
+      if (metodo === 'GET') return html(res, views.paginaRedefinirSenha({ token: mRedef[1] }));
+      if (metodo === 'POST') {
+        const b = await lerBody(req);
+        const erro = validarNovaSenha(b.nova, b.confirmacao);
+        if (erro) return html(res, views.paginaRedefinirSenha({ token: mRedef[1], erro }), 400);
+        await usuarios.atualizarSenha(r.usuario_id, auth.hashSenha(b.nova));
+        await redefinicoesSenha.invalidarDoUsuario(r.usuario_id);
+        auth.destruirSessoesDoUsuario(r.usuario_id); // desloga quem estiver usando a senha antiga
+        return redirect(res, '/login?senha=ok');
+      }
+    }
+
     // ---- GET /logout ----
     if (metodo === 'GET' && path === '/logout') {
       auth.destruirSessao(auth.lerCookie(req, 'sid'));
@@ -557,6 +621,23 @@ async function handler(req, res) {
 
     // Quem usa o sistema tambem dispara as tarefas (no maximo a cada 5 min, sem travar a tela).
     if (sessao && Date.now() - tarefasUltima > 5 * 60 * 1000) executarTarefas(req).catch(() => {});
+
+    // ---- Trocar a minha senha (usuario logado) ----
+    if (path === '/minha-senha') {
+      if (metodo === 'GET') return html(res, views.paginaMinhaSenha({ ok: url.searchParams.get('ok') === '1' }));
+      if (metodo === 'POST') {
+        const b = await lerBody(req);
+        const u = await usuarios.porEmail(sessao.email);
+        let erro = null;
+        if (!u || !auth.verificarSenha(String(b.atual || ''), u.senha_hash)) erro = 'A senha atual não confere.';
+        else erro = validarNovaSenha(b.nova, b.confirmacao);
+        if (!erro && b.nova === b.atual) erro = 'A nova senha precisa ser diferente da atual.';
+        if (erro) return html(res, views.paginaMinhaSenha({ erro }), 400);
+        await usuarios.atualizarSenha(u.id, auth.hashSenha(b.nova));
+        auth.destruirSessoesDoUsuario(u.id, auth.lerCookie(req, 'sid')); // encerra as outras sessoes
+        return redirect(res, '/minha-senha?ok=1');
+      }
+    }
 
     // ---- Administracao dos dados (so ADM): backup e limpeza dos dados de teste ----
     if (metodo === 'GET' && path === '/admin/dados') {

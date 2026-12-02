@@ -116,6 +116,17 @@ export async function inicializarBanco() {
       criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // Links de redefinicao de senha ("esqueci minha senha"): guarda so o hash do token, validade curta, uso unico
+  await query(`
+    CREATE TABLE IF NOT EXISTS redefinicoes_senha (
+      id          SERIAL PRIMARY KEY,
+      usuario_id  INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+      token_hash  TEXT NOT NULL,
+      expira_em   TIMESTAMPTZ NOT NULL,
+      usado_em    TIMESTAMPTZ,
+      criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
   // Contas a pagar da empresa (alvara, internet, aluguel...): independentes das cotacoes
   await query(`
     CREATE TABLE IF NOT EXISTS despesas (
@@ -290,6 +301,17 @@ export const usuarios = {
     )).rows[0],
   atualizarSenha: async (id, senha_hash) => { await query('UPDATE usuarios SET senha_hash = $2 WHERE id = $1', [Number(id), senha_hash]); },
   excluir: async (id) => { await query('DELETE FROM usuarios WHERE id = $1', [Number(id)]); },
+};
+
+// ---------- Redefinicao de senha ----------
+export const redefinicoesSenha = {
+  criar: async (usuarioId, tokenHash, expiraEmISO) =>
+    (await query('INSERT INTO redefinicoes_senha (usuario_id, token_hash, expira_em) VALUES ($1,$2,$3) RETURNING id',
+      [Number(usuarioId), tokenHash, expiraEmISO])).rows[0],
+  porHash: async (tokenHash) => (await query('SELECT * FROM redefinicoes_senha WHERE token_hash = $1', [tokenHash])).rows[0],
+  marcarUsada: async (id) => { await query('UPDATE redefinicoes_senha SET usado_em = now() WHERE id = $1', [Number(id)]); },
+  // invalida os links ainda pendentes do usuario (so o mais recente vale)
+  invalidarDoUsuario: async (usuarioId) => { await query('UPDATE redefinicoes_senha SET usado_em = now() WHERE usuario_id = $1 AND usado_em IS NULL', [Number(usuarioId)]); },
 };
 
 // ---------- Parceiros ----------

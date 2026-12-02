@@ -187,3 +187,12 @@ existir lead com o mesmo CNPJ ou e-mail, reaproveita e registra o contato no his
 - O e-mail do comercial é o do usuário cujo nome começa com o nome dele (ex.: usuário "Tiago Silva" recebe os pedidos do Tiago).
 - Menu **Solicitações** (com selo de novas): lista, detalhe, assumir/descartar e **"Gerar cotação com estes dados"** (abre a nova cotação já preenchida e marca a solicitação como "Cotação criada").
 - Proteções: campo-armadilha anti-robô, limite de 8 envios por hora por IP, textos escapados, a página pública não mostra nada interno.
+
+---
+
+## 🔑 Senhas
+
+- **Esqueci minha senha** (tela de login): o usuário informa o e-mail e recebe um link de uso único, válido por 1 hora, para criar uma nova senha (mínimo 8 caracteres). A resposta é sempre a mesma, exista ou não o e-mail. Limites: 3 pedidos por e-mail e 8 por IP por hora. Só o hash do link fica no banco.
+- **Minha senha** (menu lateral): quem está logado troca a senha informando a atual.
+- Ao redefinir ou trocar a senha, as outras sessões abertas desse usuário são encerradas.
+- O e-mail de redefinição depende do envio de e-mails (Brevo) estar funcionando.

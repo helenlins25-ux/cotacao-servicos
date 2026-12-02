@@ -44,6 +44,7 @@ function layout(title, body, externo = false) {
         ${_usuarioAtual ? `<div class="usuario">👤 ${esc(_usuarioAtual.nome)}<br><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div>` : ''}
         ${ehAdm ? item('/usuarios', '👥', 'Usuários', /^\/usuarios/) : ''}
         ${ehAdm ? item('/admin/dados', '🧹', 'Limpar dados', /^\/admin/) : ''}
+        ${_usuarioAtual ? item('/minha-senha', '🔑', 'Minha senha', /^\/minha-senha/) : ''}
         ${_usuarioAtual ? '<a href="/logout"><span class="ico">🚪</span>Sair</a>' : ''}`;
 
   return `<!DOCTYPE html>
@@ -1988,13 +1989,14 @@ export function paginaVeiculo(c, info) {
 }
 
 // ---------------- LOGIN ----------------
-export function paginaLogin(erro) {
+export function paginaLogin(erro, msg = null) {
   // pagina "externa" (sem menu interno), centralizada
   return layout('Entrar', `
     <div style="max-width:420px;margin:40px auto">
       <div class="card">
         <h1 style="margin-top:0">Acesso ao sistema</h1>
         <p class="muted">Entre com seu e-mail e senha para acessar o painel.</p>
+        ${msg ? `<div class="ok">${esc(msg)}</div><br>` : ''}
         ${erro ? `<div class="warn">${erro}</div><br>` : ''}
         <form method="post" action="/login">
           <label>E-mail</label>
@@ -2006,10 +2008,75 @@ export function paginaLogin(erro) {
           </div>
           <br>
           <button type="submit" style="width:100%">Entrar</button>
+          <p style="text-align:center;margin:14px 0 0"><a href="/esqueci-senha">Esqueci minha senha</a></p>
         </form>
       </div>
     </div>
   `, true);
+}
+
+
+// ---------------- SENHA: esqueci / redefinir / trocar ----------------
+const campoSenha = (nome, rotulo, auto = 'new-password') => `
+  <label>${rotulo}</label>
+  <div class="senha-wrap">
+    <input name="${nome}" type="password" required autocomplete="${auto}" placeholder="••••••••">
+    <button type="button" class="olho" onclick="toggleSenha(this)" aria-label="Mostrar/ocultar senha">👁</button>
+  </div>`;
+
+export function paginaEsqueciSenha({ enviado = false } = {}) {
+  return layout('Esqueci minha senha', `
+    <div style="max-width:420px;margin:40px auto">
+      <div class="card">
+        <h1 style="margin-top:0">Esqueci minha senha</h1>
+        ${enviado
+          ? `<div class="ok">Se este e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Ele vale por 1 hora. Confira também a caixa de spam.</div>
+             <p style="margin-bottom:0"><a href="/login">← Voltar para o login</a></p>`
+          : `<p class="muted">Digite o e-mail do seu acesso. Vamos enviar um link para você criar uma nova senha.</p>
+             <form method="post" action="/esqueci-senha">
+               <label>E-mail</label>
+               <input name="email" type="email" required autofocus placeholder="voce@empresa.com">
+               <br><button type="submit" style="width:100%">Enviar link</button>
+               <p style="text-align:center;margin:14px 0 0"><a href="/login">← Voltar para o login</a></p>
+             </form>`}
+      </div>
+    </div>
+  `, true);
+}
+
+export function paginaRedefinirSenha({ token = '', erro = null, invalido = false } = {}) {
+  return layout('Nova senha', `
+    <div style="max-width:420px;margin:40px auto">
+      <div class="card">
+        <h1 style="margin-top:0">Criar nova senha</h1>
+        ${invalido
+          ? `<div class="warn">Este link não é mais válido (já foi usado ou expirou).</div>
+             <p style="margin-bottom:0"><a href="/esqueci-senha">Pedir um novo link</a></p>`
+          : `${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
+             <form method="post" action="/redefinir-senha/${esc(token)}">
+               ${campoSenha('nova', 'Nova senha <span class="muted">(mínimo 8 caracteres)</span>')}
+               ${campoSenha('confirmacao', 'Repita a nova senha')}
+               <br><button type="submit" style="width:100%">Salvar nova senha</button>
+             </form>`}
+      </div>
+    </div>
+  `, true);
+}
+
+export function paginaMinhaSenha({ erro = null, ok = false } = {}) {
+  return layout('Minha senha', `
+    <h1>🔑 Minha senha</h1>
+    <div class="card" style="max-width:480px">
+      ${ok ? '<div class="ok">✅ Senha alterada. Seus outros acessos abertos foram encerrados.</div><br>' : ''}
+      ${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
+      <form method="post" action="/minha-senha">
+        ${campoSenha('atual', 'Senha atual', 'current-password')}
+        ${campoSenha('nova', 'Nova senha <span class="muted">(mínimo 8 caracteres)</span>')}
+        ${campoSenha('confirmacao', 'Repita a nova senha')}
+        <br><button type="submit">Salvar nova senha</button>
+      </form>
+    </div>
+  `);
 }
 
 // ---------------- USUARIOS (so ADM) ----------------

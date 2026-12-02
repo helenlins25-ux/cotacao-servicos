@@ -49,6 +49,13 @@ export function destruirSessao(sid) {
   if (sid) sessoes.delete(sid);
 }
 
+// Encerra todas as sessoes de um usuario (usado ao trocar/redefinir a senha). 'exceto' = sid a manter.
+export function destruirSessoesDoUsuario(usuarioId, exceto = null) {
+  for (const [sid, s] of sessoes) {
+    if (s.usuarioId === usuarioId && sid !== exceto) sessoes.delete(sid);
+  }
+}
+
 // ---------- Helpers de cookie ----------
 export function lerCookie(req, nome) {
   const raw = req.headers.cookie || '';
