@@ -529,8 +529,8 @@ async function handler(req, res) {
       const fin = await negocio.calcularFinanceiro();
       const aberto = todas.filter((d) => !d.pagoDia);
       const resumo = {
-        // mesmo valor LIQUIDO da aba Contas a receber: bruto - IR - profit do parceiro (todas as cotacoes fechadas)
-        aReceber: fin.totais.liquidoAposIR,
+        // liquido antes do profit: bruto - IR (todas as cotacoes fechadas); o profit a pagar entra como subtracao no saldo
+        aReceber: fin.totais.bruto - fin.totais.ir,
         liquidoBruto: fin.totais.bruto,
         liquidoIR: fin.totais.ir,
         profitParceiros: fin.totais.aPagar,
@@ -542,8 +542,7 @@ async function handler(req, res) {
         qtdVencidas: aberto.filter((d) => d.venc < hoje).length,
         pagasMes: todas.filter((d) => d.pagoDia.slice(0, 7) === hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
       };
-      // o profit dos parceiros ja esta descontado no liquido a receber, entao nao entra de novo aqui
-      resumo.saldo = resumo.aReceber - resumo.despesasMes;
+      resumo.saldo = resumo.aReceber - resumo.despesasMes - resumo.profitParceiros;
       let lista = todas;
       if (situacao === 'aberto') lista = lista.filter((d) => !d.pagoDia);
       if (situacao === 'pago') lista = lista.filter((d) => d.pagoDia);
