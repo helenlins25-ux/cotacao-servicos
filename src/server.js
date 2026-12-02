@@ -484,6 +484,13 @@ async function handler(req, res) {
       return redirect(res, '/usuarios?removido=1');
     }
 
+    // ---- Diagnostico das fontes de CNPJ (so ADM): mostra por que a consulta falha em producao ----
+    if (metodo === 'GET' && path === '/api/cnpj/diagnostico') {
+      if (sessao.perfil !== 'adm') return html(res, views.paginaSimples('Acesso negado', 'Apenas administradores.'), 403);
+      const r = await cnpjMod.diagnosticarFontes(url.searchParams.get('numero') || undefined);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify(r, null, 2));
+    }
     // ---- Consulta de CNPJ (interno): preenche o cadastro do lead com dados da Receita ----
     if (metodo === 'GET' && path === '/api/cnpj') {
       const r = await cnpjMod.consultarCnpj(url.searchParams.get('numero') || '');

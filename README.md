@@ -169,4 +169,7 @@ No formulário do lead, ao digitar o CNPJ (ou clicar em "Buscar dados") o sistem
 Receita Federal pela **BrasilAPI** (gratuita, sem chave) e preenche empresa, telefone, e-mail, razão social, atividade,
 situação cadastral e endereço. Aceita o CNPJ numérico e o novo alfanumérico. Avisa se o CNPJ já existe em outro lead
 e se a situação cadastral não é "ATIVA". Se a consulta falhar, o cadastro manual continua funcionando.
-Variável opcional: `CNPJ_API_URL` (padrão `https://brasilapi.com.br/api/cnpj/v1`). Código em `src/cnpj.js`.
+A consulta tenta, em ordem, **BrasilAPI → OpenCNPJ → CNPJ.ws** (todas gratuitas) e usa a primeira que responder.
+Se todas falharem, o motivo real aparece no log do Render (`[CNPJ] Consulta falhou...`) e o ADM pode abrir
+`/api/cnpj/diagnostico` para ver o status de cada fonte. Variáveis opcionais: `CNPJ_API_URL`, `CNPJ_API_URL2`,
+`CNPJ_API_URL3` (trocam a URL base de cada fonte). Código em `src/cnpj.js`.
