@@ -219,6 +219,7 @@ function lerMultipart(req) {
         const buf = Buffer.concat(chunks);
         const campos = {};
         let arquivo = null;
+        const arquivos = {};
         const sep = Buffer.from('\r\n\r\n');
         const partes = dividirBuffer(buf, Buffer.from(boundary));
         for (const parte of partes) {
@@ -236,12 +237,13 @@ function lerMultipart(req) {
             if (filename.trim() !== '') {
               const tipo = (header.match(/Content-Type:\s*([^\r\n]+)/i) || [])[1] || 'application/octet-stream';
               arquivo = { nome: filename, contentType: tipo.trim(), buffer: corpo };
+              arquivos[nomeCampo] = arquivo;
             }
           } else {
             campos[nomeCampo] = corpo.toString('utf8');
           }
         }
-        resolve({ campos, arquivo });
+        resolve({ campos, arquivo, arquivos });
       } catch (e) { reject(e); }
     });
     req.on('error', reject);
@@ -615,6 +617,7 @@ async function handler(req, res) {
         data_entrega: body.data_entrega || null,
         observacoes: body.observacoes,
         prazo_resposta: parsePrazo(body.prazo_resposta),
+        produto_quimico: body.produto_quimico === 'sim',
       });
 
       for (const pid of selecionados) {
@@ -760,6 +763,7 @@ async function handler(req, res) {
       const p = await parceiros.obter(convite.parceiro_id);
       let aviso = null;
       if (url.searchParams.get('veiculo_ok')) aviso = '✅ Dados do veículo registrados! Agora você pode atualizar o andamento da viagem abaixo.';
+      else if (url.searchParams.get('doc_ok')) aviso = '✅ Documento enviado com sucesso. Obrigado!';
       else if (url.searchParams.get('andamento_ok')) aviso = '✅ Andamento da viagem atualizado. Obrigado!';
       return html(res, views.paginaVeiculo(c, { nome: p?.nome || '', token: convite.token, aviso, anexoAtivo: storage.storageConfigurado() }));
     }
@@ -815,6 +819,45 @@ async function handler(req, res) {
         comprovante_url: comprovanteUrl,
       });
       return redirect(res, `/veiculo/${convite.token}?andamento_ok=1`);
+    }
+
+    // ---- Documentos do motorista (CNH / curso MOPP) - produto quimico (POST, EXTERNO, multipart) ----
+    let mDocs = path.match(/^\/veiculo\/([a-f0-9]+)\/documentos$/i);
+    if (metodo === 'POST' && mDocs) {
+      const convite = await convites.porToken(mDocs[1]);
+      if (!convite) return html(res, views.paginaSimples('Link inválido', 'Este link não existe.', true), 404);
+      const c = await cotacoes.obter(convite.cotacao_id);
+      if (!c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id || c.produto_quimico !== 'sim') {
+        return html(res, views.paginaSimples('Indisponível', 'Esta cotação não está disponível.', true), 403);
+      }
+      const voltar = ' <a href="/veiculo/' + convite.token + '">Voltar</a>';
+      let campos = {}, arquivo = null;
+      try {
+        const parsed = await lerMultipart(req);
+        campos = parsed.campos; arquivo = parsed.arquivo;
+      } catch (e) {
+        return html(res, views.paginaSimples('Erro', 'Falha no envio: ' + e.message + voltar, true), 400);
+      }
+      const tipoDoc = campos.tipo === 'mopp' ? 'mopp' : (campos.tipo === 'cnh' ? 'cnh' : null);
+      if (!tipoDoc) return html(res, views.paginaSimples('Erro', 'Documento inválido.' + voltar, true), 400);
+      if (!arquivo) return html(res, views.paginaSimples('Erro', 'Selecione o arquivo para enviar.' + voltar, true), 400);
+      if (!storage.storageConfigurado()) {
+        return html(res, views.paginaSimples('Anexo indisponível', 'O envio de anexos ainda não está configurado.' + voltar, true), 400);
+      }
+      const ext = storage.extDeTipo(arquivo.contentType);
+      if (ext === 'bin') {
+        return html(res, views.paginaSimples('Arquivo não aceito', 'Envie uma foto (JPG, PNG, WEBP) ou um PDF.' + voltar, true), 400);
+      }
+      try {
+        // nome aleatorio: o bucket e publico e o documento e pessoal (link nao pode ser adivinhado)
+        const nome = `cotacao-${c.id}/${tipoDoc}-${randomBytes(12).toString('hex')}.${ext}`;
+        const urlDoc = await storage.enviarArquivo(nome, arquivo.buffer, arquivo.contentType);
+        await cotacoes.salvarDocumento(c.id, tipoDoc, urlDoc);
+      } catch (e) {
+        console.error('[STORAGE] Falha no upload do documento:', e.message);
+        return html(res, views.paginaSimples('Erro no anexo', 'Não foi possível enviar o anexo: ' + e.message + voltar, true), 500);
+      }
+      return redirect(res, `/veiculo/${convite.token}?doc_ok=${tipoDoc}`);
     }
 
     // ---- Pagina de resposta do parceiro (GET) ----

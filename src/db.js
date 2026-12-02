@@ -57,6 +57,10 @@ export async function inicializarBanco() {
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS entregue_em TIMESTAMPTZ`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS comprovante_url TEXT`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS bonificacao NUMERIC DEFAULT 0`);
+  // Produto quimico: exige CNH do motorista e curso MOPP (anexados pelo parceiro vencedor)
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS produto_quimico TEXT`);
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS cnh_url TEXT`);
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS mopp_url TEXT`);
   // Controle financeiro: data em que recebemos do parceiro / pagamos a bonificacao (vazio = pendente)
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS recebido_em DATE`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS bonificacao_paga_em DATE`);
@@ -186,10 +190,10 @@ export const cotacoes = {
   obter: async (id) => (await query('SELECT * FROM cotacoes WHERE id = $1', [Number(id)])).rows[0],
   criar: async (d) =>
     (await query(
-      `INSERT INTO cotacoes (origem, destino, peso_kg, produto, volume, valor_mercadoria, tipo_veiculo, comercial, data_coleta, data_entrega, observacoes, prazo_resposta, lead_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      `INSERT INTO cotacoes (origem, destino, peso_kg, produto, volume, valor_mercadoria, tipo_veiculo, comercial, data_coleta, data_entrega, observacoes, prazo_resposta, lead_id, produto_quimico)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
       [d.origem, d.destino, d.peso_kg, d.produto || null, d.volume || null, d.valor_mercadoria, d.tipo_veiculo, d.comercial,
-       d.data_coleta || null, d.data_entrega || null, d.observacoes || null, d.prazo_resposta, d.lead_id || null]
+       d.data_coleta || null, d.data_entrega || null, d.observacoes || null, d.prazo_resposta, d.lead_id || null, d.produto_quimico ? 'sim' : null]
     )).rows[0],
   porLead: async (leadId) =>
     (await query('SELECT * FROM cotacoes WHERE lead_id = $1 ORDER BY id DESC', [Number(leadId)])).rows,
@@ -220,6 +224,11 @@ export const cotacoes = {
        WHERE id = $1 RETURNING *`,
       [Number(id), placa || null, motorista || null, telefone || null]
     )).rows[0],
+  // Documentos do motorista (produto quimico): tipo = 'cnh' | 'mopp'
+  salvarDocumento: async (id, tipo, url) => {
+    const coluna = tipo === 'cnh' ? 'cnh_url' : 'mopp_url';
+    return (await query(`UPDATE cotacoes SET ${coluna} = $2 WHERE id = $1 RETURNING *`, [Number(id), url])).rows[0];
+  },
   // Acompanhamento da viagem: coleta, entrega e comprovante (anexo).
   salvarAndamento: async (id, { coletado, entregue, comprovante_url }) => {
     const c = (await query('SELECT coletado, entregue, comprovante_url FROM cotacoes WHERE id = $1', [Number(id)])).rows[0] || {};

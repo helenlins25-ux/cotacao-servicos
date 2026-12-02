@@ -17,6 +17,9 @@ Inclui **dashboard de indicadores** e controle de **faturamento** interno.
 - 🆕 **Comercial responsável** (Carlos / Everton / Tiago)
 - Disparo de e-mail aos parceiros selecionados, cada um com link único
 
+**Produto químico**
+- Ao criar a cotação, marque "Produto químico". O parceiro vencedor passa a anexar a **CNH do motorista** e o **curso MOPP** (foto ou PDF) no link dele; o sistema interno mostra os anexos ou "Pendente".
+
 **Resposta do parceiro** (via link, sem login)
 - Informa valor do frete, prazo de entrega e comentário
 - Após o prazo, respostas são **bloqueadas** (o parceiro vê "prazo encerrado")

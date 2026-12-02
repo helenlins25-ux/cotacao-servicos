@@ -428,6 +428,7 @@ export function paginaNovaCotacao(parceiros, comerciais, extra = {}) {
         </div>
         <label>Produto</label>
         <input name="produto" placeholder="Ex: Eletrônicos, alimentos, peças...">
+        <label class="check"><input type="checkbox" name="produto_quimico" value="sim"> ⚠️ Produto químico <span class="muted">(o parceiro vencedor deverá anexar a CNH do motorista e o curso MOPP)</span></label>
         <div class="row">
           <div><label>Peso da carga (kg)</label><input name="peso_kg" type="number" step="0.01" min="0" required placeholder="1200"></div>
           <div><label>Volume</label><input name="volume" placeholder="Ex: 15 m³ ou 20 volumes"></div>
@@ -589,6 +590,13 @@ export function paginaDetalheCotacao(c, convites, info) {
           <div><label>Entregou a mercadoria?</label>${c.entregue === 'sim' ? '✅ Sim' + (c.entregue_em ? ' <span class="muted">(' + fmtData(c.entregue_em) + ')</span>' : '') : c.entregue === 'nao' ? '❌ Não' : '<span class="muted">—</span>'}</div>
           <div><label>Comprovante</label>${c.comprovante_url ? '<a href="' + c.comprovante_url + '" target="_blank">📎 Ver anexo</a>' : '<span class="muted">—</span>'}</div>
         </div>
+        ${c.produto_quimico === 'sim' ? `
+        <hr style="border:none;border-top:1px solid var(--borda);margin:16px 0">
+        <div class="row">
+          <div><label>CNH do motorista</label>${c.cnh_url ? '<a href="' + esc(c.cnh_url) + '" target="_blank">📎 Ver CNH</a>' : '<span class="tag em_andamento">⏳ Pendente</span>'}</div>
+          <div><label>Curso MOPP</label>${c.mopp_url ? '<a href="' + esc(c.mopp_url) + '" target="_blank">📎 Ver curso MOPP</a>' : '<span class="tag em_andamento">⏳ Pendente</span>'}</div>
+          <div></div>
+        </div>` : ''}
       ` : '<p class="muted">Aguardando o parceiro vencedor informar os dados do veículo (via link enviado por e-mail).</p>'}
     </div>`;
   }
@@ -603,7 +611,7 @@ export function paginaDetalheCotacao(c, convites, info) {
     <div class="card">
       <div class="row">
         <div><label>Trajeto</label>${esc(c.origem)} → ${esc(c.destino)}</div>
-        <div><label>Produto</label>${esc(c.produto) || '—'}</div>
+        <div><label>Produto</label>${esc(c.produto) || '—'}${c.produto_quimico === 'sim' ? ' <span class="tag em_andamento">⚠️ Químico</span>' : ''}</div>
         <div><label>Tipo de veículo</label>${esc(c.tipo_veiculo)}</div>
         <div><label>Comercial responsável</label>${esc(c.comercial) || '—'}</div>
       </div>
@@ -1197,7 +1205,7 @@ export function paginaVeiculo(c, info) {
         <div><label>Tipo de veículo</label>${esc(c.tipo_veiculo)}</div>
       </div>
       <div class="row">
-        <div><label>Produto</label>${esc(c.produto) || '—'}</div>
+        <div><label>Produto</label>${esc(c.produto) || '—'}${c.produto_quimico === 'sim' ? ' <strong>(produto químico)</strong>' : ''}</div>
         <div><label>Peso da carga</label>${c.peso_kg} kg</div>
         <div><label>Data da coleta</label>${fmtDataSimples(c.data_coleta)}</div>
       </div>
@@ -1267,7 +1275,32 @@ export function paginaVeiculo(c, info) {
     </div>`;
   }
 
-  return layout('Acompanhamento da viagem', avisoHtml + cabecalho + blocoVeiculo + blocoAndamento, true);
+  // 3) Bloco: documentos do motorista (so para produto quimico): CNH + curso MOPP
+  let blocoDocs = '';
+  if (jaTemVeiculo && c.produto_quimico === 'sim') {
+    const docForm = (tipo, titulo, url) => `
+      <div>
+        <label>${titulo} ${url ? '✅' : '<span class="muted">(pendente)</span>'}</label>
+        ${url ? `<p class="muted" style="margin:0 0 6px">Já enviado: <a href="${esc(url)}" target="_blank">ver arquivo</a>. Para trocar, envie outro.</p>` : ''}
+        ${info.anexoAtivo ? `
+        <form method="post" action="/veiculo/${info.token}/documentos" enctype="multipart/form-data" style="margin:0">
+          <input type="hidden" name="tipo" value="${tipo}">
+          <input type="file" name="arquivo" accept="image/*,application/pdf" required>
+          <br><br><button type="submit">${url ? 'Substituir' : 'Enviar'} ${titulo}</button>
+        </form>` : '<p class="muted">⚠ O envio de anexos ainda não está disponível.</p>'}
+      </div>`;
+    blocoDocs = `
+    <div class="card">
+      <h2>3. Documentos do motorista (produto químico)</h2>
+      <p class="muted">Por ser carga de produto químico, anexe a CNH do motorista e o certificado do curso MOPP. Aceitamos foto ou PDF (até 8 MB cada).</p>
+      <div class="row">
+        ${docForm('cnh', 'CNH do motorista', c.cnh_url)}
+        ${docForm('mopp', 'Curso MOPP', c.mopp_url)}
+      </div>
+    </div>`;
+  }
+
+  return layout('Acompanhamento da viagem', avisoHtml + cabecalho + blocoVeiculo + blocoAndamento + blocoDocs, true);
 }
 
 // ---------------- LOGIN ----------------
