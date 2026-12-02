@@ -736,14 +736,6 @@ export function paginaFinanceiro(fin, msg) {
             <label style="margin:0 0 2px">Data</label>
             <input type="date" name="bonif_paga_em" value="${paraInputData(c.bonificacao_paga_em)}" style="padding:6px">
           </div>` : ''}
-          <div>
-            <label style="margin:0 0 2px">Outros custos (R$)</label>
-            <input type="number" name="outros_custos" step="0.01" min="0" value="${Number(c.outrosCustos || 0) || ''}" placeholder="0,00" style="padding:6px;width:110px">
-          </div>
-          <div>
-            <label style="margin:0 0 2px">Descrição</label>
-            <input name="outros_custos_desc" maxlength="200" value="${esc(c.outros_custos_desc || '')}" placeholder="Ex: pedágio, seguro..." style="padding:6px;width:170px">
-          </div>
           <button type="submit" style="padding:7px 14px;font-size:13px">Salvar</button>
         </div>
       </form>`;
@@ -756,11 +748,10 @@ export function paginaFinanceiro(fin, msg) {
       <td>${fmtMoeda(c.bruto)}<br>${recebCel}</td>
       <td>${fmtMoeda(c.ir)}</td>
       <td>${bonifCel}</td>
-      <td>${c.outrosCustos > 0 ? fmtMoeda(c.outrosCustos) + (c.outros_custos_desc ? `<br><span class="muted">${esc(c.outros_custos_desc)}</span>` : '') : '<span class="muted">—</span>'}</td>
       <td><strong>${fmtMoeda(c.liquidoAposIR)}</strong></td>
       <td>${form}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="9" class="muted">Nenhuma cotação fechada ainda.</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="muted">Nenhuma cotação fechada ainda.</td></tr>';
 
   return layout('Financeiro', `
     <h1>💳 Financeiro</h1>
@@ -772,8 +763,7 @@ export function paginaFinanceiro(fin, msg) {
     <div class="kpis">
       <div class="kpi roxo"><div class="n">${fmtMoeda(totais.bruto)}</div><div class="l">Faturamento bruto</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.ir)}</div><div class="l">Imposto de renda (10% do bruto)</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(totais.outrosCustos)}</div><div class="l">Outros custos</div></div>
-      <div class="kpi verd"><div class="n">${fmtMoeda(totais.liquidoAposIR)}</div><div class="l">Líquido (bruto − IR − profit do parceiro − outros custos)</div></div>
+      <div class="kpi verd"><div class="n">${fmtMoeda(totais.liquidoAposIR)}</div><div class="l">Líquido (bruto − IR − profit do parceiro)</div></div>
     </div>
     <br>
     <div class="kpis">
@@ -787,7 +777,7 @@ export function paginaFinanceiro(fin, msg) {
       <h2>Cotações fechadas</h2>
       <p class="muted">Marque se já recebemos o faturamento do parceiro e se o profit do parceiro já foi pago (essa opção só aparece quando há valor).</p>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>IR (10% do bruto)</th><th>Profit do parceiro</th><th>Outros custos</th><th>Líquido</th><th>Controle</th></tr></thead>
+        <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>IR (10% do bruto)</th><th>Profit do parceiro</th><th>Líquido</th><th>Controle</th></tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
     </div>
@@ -803,24 +793,24 @@ export function paginaRelatorioFinanceiro(r) {
   const qs = `por=${esc(r.por)}&nome=${encodeURIComponent(r.filtro)}`;
 
   const tot = r.grupos.reduce((a, g) => ({
-    qtd: a.qtd + g.qtd, bruto: a.bruto + g.bruto, ir: a.ir + g.ir, bonificacao: a.bonificacao + g.bonificacao, outrosCustos: a.outrosCustos + g.outrosCustos, liquidoAposIR: a.liquidoAposIR + g.liquidoAposIR,
-  }), { qtd: 0, bruto: 0, ir: 0, bonificacao: 0, outrosCustos: 0, liquidoAposIR: 0 });
+    qtd: a.qtd + g.qtd, bruto: a.bruto + g.bruto, ir: a.ir + g.ir, bonificacao: a.bonificacao + g.bonificacao, liquidoAposIR: a.liquidoAposIR + g.liquidoAposIR,
+  }), { qtd: 0, bruto: 0, ir: 0, bonificacao: 0, liquidoAposIR: 0 });
 
   const resumo = r.grupos.map((g) => `
     <tr><td><strong>${esc(g.nome)}</strong></td><td>${g.qtd}</td><td>${fmtMoeda(g.valorFrete)}</td>
-    <td>${fmtMoeda(g.bruto)}</td><td>${fmtMoeda(g.ir)}</td><td>${fmtMoeda(g.bonificacao)}</td><td>${fmtMoeda(g.outrosCustos)}</td><td><strong>${fmtMoeda(g.liquidoAposIR)}</strong></td></tr>`).join('')
-    || '<tr><td colspan="8" class="muted">Nenhuma cotação fechada para este filtro.</td></tr>';
+    <td>${fmtMoeda(g.bruto)}</td><td>${fmtMoeda(g.ir)}</td><td>${fmtMoeda(g.bonificacao)}</td><td><strong>${fmtMoeda(g.liquidoAposIR)}</strong></td></tr>`).join('')
+    || '<tr><td colspan="7" class="muted">Nenhuma cotação fechada para este filtro.</td></tr>';
 
   const detalhe = r.itens.map((i) => `
     <tr><td><a href="/cotacoes/${i.id}">#${i.id}</a></td><td>${esc(r.por === 'parceiro' ? i.clienteNome : i.parceiroNome)}</td>
     <td>${esc(i.origem)} → ${esc(i.destino)}</td><td>${fmtMoeda(i.valor_fechado)}</td><td>${fmtMoeda(i.bruto)}</td>
-    <td>${fmtMoeda(i.ir)}</td><td>${fmtMoeda(i.bonificacao)}</td><td>${fmtMoeda(i.outrosCustos)}${i.outros_custos_desc ? `<br><span class="muted">${esc(i.outros_custos_desc)}</span>` : ''}</td><td>${fmtMoeda(i.liquidoAposIR)}</td>
+    <td>${fmtMoeda(i.ir)}</td><td>${fmtMoeda(i.bonificacao)}</td><td>${fmtMoeda(i.liquidoAposIR)}</td>
     <td>${i.recebido ? 'Recebido' : 'A receber'}</td></tr>`).join('')
-    || '<tr><td colspan="10" class="muted">—</td></tr>';
+    || '<tr><td colspan="9" class="muted">—</td></tr>';
 
   return layout(`Relatório por ${rotulo}`, `
     <h1>📊 Relatório financeiro por ${rotulo}</h1>
-    <p class="muted">Apenas cotações fechadas. Bruto = 2% do frete + profit Stractton. IR = 10% do bruto. Líquido = bruto − IR − profit do parceiro − outros custos. Cliente = empresa do lead de origem da cotação.</p>
+    <p class="muted">Apenas cotações fechadas. Bruto = 2% do frete + profit Stractton. IR = 10% do bruto. Líquido = bruto − IR − profit do parceiro. Cliente = empresa do lead de origem da cotação.</p>
     <div class="card">
       <form method="get" action="/financeiro/relatorio" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0">
         <div><label style="margin:0 0 2px">Agrupar por</label>
@@ -834,14 +824,14 @@ export function paginaRelatorioFinanceiro(r) {
     <br>
     <div class="card"><h2>Resumo por ${rotulo}</h2>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>${rotulo}</th><th>Cotações</th><th>Valor dos fretes</th><th>Bruto</th><th>IR (10%)</th><th>Profit do parceiro</th><th>Outros custos</th><th>Líquido</th></tr></thead>
+        <thead><tr><th>${rotulo}</th><th>Cotações</th><th>Valor dos fretes</th><th>Bruto</th><th>IR (10%)</th><th>Profit do parceiro</th><th>Líquido</th></tr></thead>
         <tbody>${resumo}
-        <tr><td><strong>TOTAL</strong></td><td><strong>${tot.qtd}</strong></td><td></td><td><strong>${fmtMoeda(tot.bruto)}</strong></td><td><strong>${fmtMoeda(tot.ir)}</strong></td><td><strong>${fmtMoeda(tot.bonificacao)}</strong></td><td><strong>${fmtMoeda(tot.outrosCustos)}</strong></td><td><strong>${fmtMoeda(tot.liquidoAposIR)}</strong></td></tr></tbody>
+        <tr><td><strong>TOTAL</strong></td><td><strong>${tot.qtd}</strong></td><td></td><td><strong>${fmtMoeda(tot.bruto)}</strong></td><td><strong>${fmtMoeda(tot.ir)}</strong></td><td><strong>${fmtMoeda(tot.bonificacao)}</strong></td><td><strong>${fmtMoeda(tot.liquidoAposIR)}</strong></td></tr></tbody>
       </table></div></div>
     <br>
     <div class="card"><h2>Detalhe das cotações</h2>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>${r.por === 'parceiro' ? 'Cliente' : 'Parceiro'}</th><th>Trajeto</th><th>Frete</th><th>Bruto</th><th>IR (10%)</th><th>Profit do parceiro</th><th>Outros custos</th><th>Líquido</th><th>Situação</th></tr></thead>
+        <thead><tr><th>#</th><th>${r.por === 'parceiro' ? 'Cliente' : 'Parceiro'}</th><th>Trajeto</th><th>Frete</th><th>Bruto</th><th>IR (10%)</th><th>Profit do parceiro</th><th>Líquido</th><th>Situação</th></tr></thead>
         <tbody>${detalhe}</tbody>
       </table></div></div>
   `);
