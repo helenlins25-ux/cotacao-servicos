@@ -104,6 +104,25 @@ function layout(title, body, externo = false) {
     .ok { background:#dcfce7; color:#166534; padding:14px; border-radius:8px; }
     .warn { background:#fef3c7; color:#92400e; padding:14px; border-radius:8px; }
     .big { font-size:20px; font-weight:700; }
+    .fech-topo { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; background:#faf8f2; border:1px solid var(--borda); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
+    .fech-topo strong { font-size:17px; }
+    .fech-rot { display:block; font-size:11px; font-weight:600; color:var(--cinza); text-transform:uppercase; letter-spacing:.03em; margin-bottom:3px; }
+    .fech-grid { display:grid; grid-template-columns:1fr auto 1fr auto 1fr; gap:10px 8px; align-items:stretch; }
+    .fech-item { min-width:0; border:1px solid var(--borda); border-radius:10px; padding:12px 14px; background:#fff; }
+    .fech-item .fech-val { font-size:18px; font-weight:700; }
+    .fech-item.sec { background:#faf8f2; }
+    .fech-item.sec .fech-val { font-size:18px; font-weight:700; }
+    .fech-item.destaque { border-top:3px solid var(--ouro); }
+    .fech-item.destaque .fech-val { font-size:22px; font-weight:800; }
+    .fech-item.liquido { border-top:3px solid #22c55e; background:#f0fdf4; }
+    .fech-item.liquido .fech-val { font-size:22px; font-weight:800; color:#166534; }
+    .fech-sinal { display:flex; align-items:center; font-size:20px; font-weight:700; color:var(--cinza); }
+    .fech-form { margin:18px 0 0; background:#f8fafc; border:1px solid var(--borda); border-radius:10px; padding:14px 16px; }
+    .fech-form-titulo { font-size:13px; font-weight:700; margin-bottom:2px; }
+    .fech-form-campos { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; }
+    .fech-form-campos > div { flex:1 1 180px; }
+    .fech-form-campos .fech-btn { flex:0 0 auto; }
+    @media (max-width:700px) { .fech-grid { grid-template-columns:1fr; } .fech-sinal { display:none; } .fech-form-campos .fech-btn { flex:1 1 100%; } .fech-form-campos .fech-btn button { width:100%; } }
     .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; }
     .kpi { background:#fff; border:1px solid var(--borda); border-radius:10px; padding:16px; }
     .kpi .n { font-size:26px; font-weight:800; }
@@ -524,25 +543,28 @@ export function paginaDetalheCotacao(c, convites, info) {
     blocoFechamento = `
     <div class="card">
       <h2>💰 Fechamento (interno)</h2>
-      <div class="row">
-        <div><label>Vencedor (menor valor)</label>🏆 ${esc(vencedorNome) || '—'}</div>
-        <div><label>Valor do frete fechado</label>${fmtMoeda(c.valor_fechado)}</div>
+      <div class="fech-topo">
+        <div><span class="fech-rot">🏆 Vencedor (menor valor)</span><strong>${esc(vencedorNome) || '—'}</strong></div>
+        <div><span class="fech-rot">Valor do frete fechado</span><strong>${fmtMoeda(c.valor_fechado)}</strong></div>
       </div>
-      <div class="row">
-        <div><label>Taxa fixa (2%)</label>${fmtMoeda(fixo)}</div>
-        <div><label>Profit</label>${fmtMoeda(c.comissao_variavel)}</div>
-        <div><label>Faturamento total</label><span class="big">${fmtMoeda(faturamento)}</span></div>
+      <div class="fech-grid">
+        <div class="fech-item"><span class="fech-rot">Taxa fixa (2%)</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
+        <div class="fech-sinal">+</div>
+        <div class="fech-item"><span class="fech-rot">Profit</span><span class="fech-val">${fmtMoeda(c.comissao_variavel)}</span></div>
+        <div class="fech-sinal">=</div>
+        <div class="fech-item destaque"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
+        <div class="fech-item sec"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
+        <div class="fech-sinal">−</div>
+        <div class="fech-item"><span class="fech-rot">Profit do parceiro</span><span class="fech-val">${fmtMoeda(c.bonificacao)}</span></div>
+        <div class="fech-sinal">=</div>
+        <div class="fech-item liquido"><span class="fech-rot">Faturamento líquido</span><span class="fech-val">${fmtMoeda(faturamento - Number(c.bonificacao || 0))}</span></div>
       </div>
-      <div class="row">
-        <div><label>Profit do parceiro</label>${fmtMoeda(c.bonificacao)}</div>
-        <div><label>Faturamento líquido</label><span class="big" style="color:#166534">${fmtMoeda(faturamento - Number(c.bonificacao || 0))}</span></div>
-        <div></div>
-      </div>
-      <form method="post" action="/cotacoes/${c.id}/comissao">
-        <div class="row">
-          <div><label>Atualizar profit (R$)</label><input name="comissao_variavel" type="number" step="0.01" min="0" value="${Number(c.comissao_variavel || 0)}"></div>
+      <form method="post" action="/cotacoes/${c.id}/comissao" class="fech-form">
+        <div class="fech-form-titulo">✏️ Editar valores</div>
+        <div class="fech-form-campos">
+          <div><label>Profit (R$)</label><input name="comissao_variavel" type="number" step="0.01" min="0" value="${Number(c.comissao_variavel || 0)}"></div>
           <div><label>Profit do parceiro (R$)</label><input name="bonificacao" type="number" step="0.01" min="0" value="${Number(c.bonificacao || 0)}"></div>
-          <div style="flex:0"><br><button type="submit">Salvar</button></div>
+          <div class="fech-btn"><button type="submit">Salvar</button></div>
         </div>
       </form>
       <hr style="border:none;border-top:1px solid var(--borda);margin:16px 0">
