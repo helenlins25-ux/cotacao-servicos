@@ -134,7 +134,57 @@ export async function inicializarBanco() {
   }
   // Vinculo Lead -> Cotacao (opcional). Se o lead for excluido, a cotacao e mantida (lead_id vira nulo).
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL`);
+  // Solicitacoes de cotacao feitas pelo proprio cliente no link publico (/solicitar)
+  await query(`
+    CREATE TABLE IF NOT EXISTS solicitacoes (
+      id               SERIAL PRIMARY KEY,
+      protocolo        TEXT NOT NULL,
+      empresa          TEXT NOT NULL,
+      cnpj             TEXT,
+      contato          TEXT NOT NULL,
+      telefone         TEXT,
+      email            TEXT,
+      origem           TEXT NOT NULL,
+      destino          TEXT NOT NULL,
+      produto          TEXT,
+      produto_quimico  TEXT,
+      peso_kg          NUMERIC,
+      volume           TEXT,
+      valor_mercadoria NUMERIC,
+      tipo_veiculo     TEXT,
+      data_coleta      DATE,
+      data_entrega     DATE,
+      observacoes      TEXT,
+      comercial        TEXT NOT NULL,
+      lead_id          INTEGER REFERENCES leads(id) ON DELETE SET NULL,
+      cotacao_id       INTEGER REFERENCES cotacoes(id) ON DELETE SET NULL,
+      status           TEXT NOT NULL DEFAULT 'nova',
+      criado_em        TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
 }
+
+// ---------- Solicitacoes de cotacao (link publico do cliente) ----------
+export const solicitacoes = {
+  listar: async () => (await query('SELECT * FROM solicitacoes ORDER BY id DESC')).rows,
+  obter: async (id) => (await query('SELECT * FROM solicitacoes WHERE id = $1', [Number(id)])).rows[0],
+  porProtocolo: async (p) => (await query('SELECT * FROM solicitacoes WHERE protocolo = $1', [String(p)])).rows[0],
+  contar: async () => Number((await query('SELECT COUNT(*)::int AS n FROM solicitacoes')).rows[0].n),
+  contarNovas: async () => Number((await query("SELECT COUNT(*)::int AS n FROM solicitacoes WHERE status = 'nova'")).rows[0].n),
+  criar: async (d) =>
+    (await query(
+      `INSERT INTO solicitacoes (protocolo, empresa, cnpj, contato, telefone, email, origem, destino, produto, produto_quimico,
+         peso_kg, volume, valor_mercadoria, tipo_veiculo, data_coleta, data_entrega, observacoes, comercial, lead_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
+      [d.protocolo, d.empresa, d.cnpj || null, d.contato, d.telefone || null, d.email || null, d.origem, d.destino,
+       d.produto || null, d.produto_quimico ? 'sim' : null, d.peso_kg ?? null, d.volume || null, d.valor_mercadoria ?? null,
+       d.tipo_veiculo || null, d.data_coleta || null, d.data_entrega || null, d.observacoes || null, d.comercial, d.lead_id || null]
+    )).rows[0],
+  atualizarStatus: async (id, status) =>
+    (await query('UPDATE solicitacoes SET status = $2 WHERE id = $1 RETURNING *', [Number(id), status])).rows[0],
+  marcarCotada: async (id, cotacaoId) =>
+    (await query("UPDATE solicitacoes SET status = 'cotada', cotacao_id = $2 WHERE id = $1 RETURNING *", [Number(id), Number(cotacaoId)])).rows[0],
+};
 
 // ---------- Contas a pagar (despesas da empresa) ----------
 export const despesas = {
@@ -297,7 +347,8 @@ export async function dadosParaAssinatura() {
             recebido_em, bonificacao_paga_em, resultado_notificado_em
      FROM cotacoes ORDER BY id`)).rows;
   const convs = (await query('SELECT id, cotacao_id, respondido_em, valor_cotado FROM convites ORDER BY id')).rows;
-  return { cots, convs };
+  const sols = (await query('SELECT id, status FROM solicitacoes ORDER BY id')).rows;
+  return { cots, convs, sols };
 }
 
 // ---------- Convites ----------

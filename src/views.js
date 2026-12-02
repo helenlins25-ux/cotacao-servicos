@@ -17,6 +17,7 @@ export const contexto = new AsyncLocalStorage();
 export function definirUsuarioAtual(u) { const s = contexto.getStore(); if (s) s.usuario = u; }
 export function definirModulo(m) { const s = contexto.getStore(); if (s) s.modulo = m; }
 export function definirCaminho(p) { const s = contexto.getStore(); if (s) s.caminho = p; }
+export function definirSolicitacoesNovas(n) { const s = contexto.getStore(); if (s) s.solicitacoesNovas = Number(n) || 0; }
 
 // externo=true -> pagina vista pelo PARCEIRO (sem menu interno de navegacao).
 function layout(title, body, externo = false) {
@@ -35,6 +36,7 @@ function layout(title, body, externo = false) {
     : item('/', '📊', 'Dashboard', /^\/$/)
       + item('/cotacoes', '📋', 'Cotações', /^\/cotacoes(\/\d+.*)?$/)
       + item('/cotacoes/nova', '➕', 'Nova cotação', /^\/cotacoes\/nova$/)
+      + item('/solicitacoes', '📨', `Solicitações${ctx.solicitacoesNovas ? ` <span class="badge-menu">${ctx.solicitacoesNovas}</span>` : ''}`, /^\/solicitacoes/)
       + item('/financeiro', '💳', 'Financeiro', /^\/financeiro(\/(contas|indicadores))?$/)
       + item('/parceiros', '🤝', 'Parceiros', /^\/parceiros/);
   const ehAdm = _usuarioAtual && _usuarioAtual.perfil === 'adm';
@@ -105,6 +107,7 @@ function layout(title, body, externo = false) {
     .ok { background:#dcfce7; color:#166534; padding:14px; border-radius:8px; }
     .warn { background:#fef3c7; color:#92400e; padding:14px; border-radius:8px; }
     .big { font-size:20px; font-weight:700; }
+    .badge-menu { display:inline-block; min-width:20px; padding:1px 7px; margin-left:6px; border-radius:999px; background:#ef4444; color:#fff; font-size:12px; font-weight:700; text-align:center; }
     .fin-abas { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:8px 16px; border-bottom:2px solid var(--borda); margin:4px 0 20px; }
     .fin-abas .abas { display:flex; flex-wrap:wrap; gap:4px; }
     .fin-aba { padding:10px 18px; font-weight:700; font-size:14px; color:var(--cinza); text-decoration:none; border-bottom:3px solid transparent; margin-bottom:-2px; }
@@ -260,7 +263,7 @@ function layout(title, body, externo = false) {
     </div>
   </div>
   `}
-  ${(!externo && _usuarioAtual && /^\/(cotacoes(\/\d+)?|financeiro)?$/.test(caminho)) ? `<script>
+  ${(!externo && _usuarioAtual && /^\/(cotacoes(\/\d+)?|financeiro|solicitacoes)?$/.test(caminho)) ? `<script>
     // Atualizacao automatica: consulta a cada 8s se algo mudou (resposta de parceiro, veiculo, anexos...)
     // e recarrega a tela. Se a pessoa estiver digitando, mostra um aviso em vez de recarregar.
     (function () {
@@ -454,7 +457,9 @@ export function paginaNovaCotacao(parceiros, comerciais, extra = {}) {
   `).join('') || '<p class="muted">Nenhum parceiro cadastrado. <a href="/parceiros">Cadastre um parceiro</a> antes de criar a cotação.</p>';
 
   const veiculos = ['Fiorino', 'VUC', 'Van', 'Caminhão 3/4', 'Caminhão Toco', 'Caminhão Truck', 'Carreta', 'Bitrem'];
-  const optsVeic = veiculos.map(v => `<option value="${v}">${v}</option>`).join('');
+  const pf = extra.pref || {};
+  const pv = (k) => esc(pf[k] ?? '');
+  const optsVeic = veiculos.map(v => `<option value="${v}" ${v === pf.tipo_veiculo ? 'selected' : ''}>${v}</option>`).join('');
   const optsCom = comerciais.map(c => `<option value="${esc(c)}" ${c === extra.comercial ? 'selected' : ''}>${esc(c)}</option>`).join('');
   const optsLead = ['<option value="">Nenhum (cotação avulsa)</option>']
     .concat((extra.leads || []).map((l) =>
@@ -462,36 +467,38 @@ export function paginaNovaCotacao(parceiros, comerciais, extra = {}) {
 
   return layout('Nova cotação', `
     <h1>Nova cotação</h1>
+    ${extra.solicitacaoId ? `<div class="ok">📨 Dados preenchidos a partir da solicitação do cliente <a href="/solicitacoes/${Number(extra.solicitacaoId)}">#${Number(extra.solicitacaoId)}</a>. Confira, escolha os parceiros e defina o prazo.</div><br>` : ''}
     <div class="card">
       <form method="post" action="/cotacoes">
+        ${extra.solicitacaoId ? `<input type="hidden" name="solicitacao_id" value="${Number(extra.solicitacaoId)}">` : ''}
         <label>Lead de origem (opcional) <span class="muted">— vincula esta cotação ao módulo Leads</span></label>
         <select name="lead_id">${optsLead}</select>
         <div class="row">
-          <div><label>Origem</label><input name="origem" required placeholder="São Paulo - SP"></div>
-          <div><label>Destino</label><input name="destino" required placeholder="Rio de Janeiro - RJ"></div>
+          <div><label>Origem</label><input name="origem" required value="${pv('origem')}" placeholder="São Paulo - SP"></div>
+          <div><label>Destino</label><input name="destino" required value="${pv('destino')}" placeholder="Rio de Janeiro - RJ"></div>
         </div>
         <label>Produto</label>
-        <input name="produto" placeholder="Ex: Eletrônicos, alimentos, peças...">
-        <label class="check"><input type="checkbox" name="produto_quimico" value="sim"> ⚠️ Produto químico <span class="muted">(o parceiro vencedor deverá anexar a CNH do motorista e o curso MOPP)</span></label>
+        <input name="produto" value="${pv('produto')}" placeholder="Ex: Eletrônicos, alimentos, peças...">
+        <label class="check"><input type="checkbox" name="produto_quimico" value="sim" ${pf.produto_quimico === 'sim' ? 'checked' : ''}> ⚠️ Produto químico <span class="muted">(o parceiro vencedor deverá anexar a CNH do motorista e o curso MOPP)</span></label>
         <div class="row">
-          <div><label>Peso da carga (kg)</label><input name="peso_kg" type="number" step="0.01" min="0" required placeholder="1200"></div>
-          <div><label>Volume</label><input name="volume" placeholder="Ex: 15 m³ ou 20 volumes"></div>
-          <div><label>Valor da mercadoria (R$)</label><input name="valor_mercadoria" type="number" step="0.01" min="0" required placeholder="50000"></div>
+          <div><label>Peso da carga (kg)</label><input name="peso_kg" type="number" step="0.01" min="0" required value="${pv('peso_kg')}" placeholder="1200"></div>
+          <div><label>Volume</label><input name="volume" value="${pv('volume')}" placeholder="Ex: 15 m³ ou 20 volumes"></div>
+          <div><label>Valor da mercadoria (R$)</label><input name="valor_mercadoria" type="number" step="0.01" min="0" required value="${pv('valor_mercadoria')}" placeholder="50000"></div>
         </div>
         <div class="row">
           <div><label>Tipo de veículo</label><select name="tipo_veiculo" required>${optsVeic}</select></div>
           <div><label>Comercial responsável</label><select name="comercial" required><option value="">Selecione...</option>${optsCom}</select></div>
         </div>
         <div class="row">
-          <div><label>Data da coleta</label><input name="data_coleta" type="date"></div>
-          <div><label>Data da entrega <span class="muted">(vazio = a combinar)</span></label><input name="data_entrega" type="date"></div>
+          <div><label>Data da coleta</label><input name="data_coleta" type="date" value="${pv('data_coleta')}"></div>
+          <div><label>Data da entrega <span class="muted">(vazio = a combinar)</span></label><input name="data_entrega" type="date" value="${pv('data_entrega')}"></div>
         </div>
         <div class="row">
           <div><label>Prazo para resposta</label><input name="prazo_resposta" type="datetime-local" required></div>
           <div></div>
         </div>
         <label>Observações (opcional)</label>
-        <textarea name="observacoes" placeholder="Informações adicionais para os parceiros..."></textarea>
+        <textarea name="observacoes" placeholder="Informações adicionais para os parceiros...">${pv('observacoes')}</textarea>
         <label>Enviar para os parceiros:</label>
         ${checks}
         <br><button type="submit">Criar e enviar cotação</button>
@@ -1068,6 +1075,188 @@ export function paginaIndicadores(ind, ehAdm, periodos) {
       ${rank('Por comercial', ind.porComercial)}
       ${rank('Top 5 clientes', ind.topClientes)}
       ${rank('Top 5 parceiros', ind.topParceiros)}
+    </div>
+  `);
+}
+
+
+// ================= SOLICITACAO DE COTACAO PELO CLIENTE =================
+const VEICULOS_SOLIC = ['Fiorino', 'VUC', 'Van', 'Caminhão 3/4', 'Caminhão Toco', 'Caminhão Truck', 'Carreta', 'Bitrem'];
+
+// Pagina PUBLICA (sem login nem menu): o cliente preenche e envia
+export function paginaSolicitar({ dados = {}, erro = null, comercial = '' } = {}) {
+  const d = (k) => esc(dados[k] ?? '');
+  const optsVeic = ['<option value="">Não sei / preciso de orientação</option>']
+    .concat(VEICULOS_SOLIC.map((v) => `<option value="${v}" ${dados.tipo_veiculo === v ? 'selected' : ''}>${v}</option>`)).join('');
+  return layout('Solicitar cotação de frete', `
+    <div style="max-width:760px;margin:0 auto">
+      <div class="card">
+        <h1 style="margin-top:0">📦 Solicite sua cotação de frete</h1>
+        <p class="muted">Preencha os dados abaixo. Nossa equipe comercial receberá o pedido na hora e entrará em contato com você.</p>
+        ${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
+        <form method="post" action="/solicitar">
+          <input type="hidden" name="c" value="${esc(comercial)}">
+          <div style="position:absolute;left:-9999px;top:-9999px" aria-hidden="true">
+            <label>Não preencha este campo</label><input name="website" tabindex="-1" autocomplete="off">
+          </div>
+
+          <h2>Sobre você</h2>
+          <div class="row">
+            <div><label>Empresa *</label><input name="empresa" required maxlength="150" value="${d('empresa')}" placeholder="Nome da empresa"></div>
+            <div><label>CNPJ <span class="muted">(opcional)</span></label><input name="cnpj" maxlength="18" value="${d('cnpj')}" placeholder="00.000.000/0000-00"></div>
+          </div>
+          <div class="row">
+            <div><label>Seu nome *</label><input name="contato" required maxlength="120" value="${d('contato')}" placeholder="Com quem devemos falar"></div>
+            <div><label>Telefone / WhatsApp *</label><input name="telefone" required maxlength="30" value="${d('telefone')}" placeholder="(00) 00000-0000"></div>
+          </div>
+          <label>E-mail <span class="muted">(para enviarmos a proposta)</span></label>
+          <input name="email" type="email" maxlength="150" value="${d('email')}" placeholder="voce@empresa.com">
+
+          <h2 style="margin-top:22px">Sobre a carga</h2>
+          <div class="row">
+            <div><label>Origem (coleta) *</label><input name="origem" required maxlength="150" value="${d('origem')}" placeholder="Cidade - UF"></div>
+            <div><label>Destino (entrega) *</label><input name="destino" required maxlength="150" value="${d('destino')}" placeholder="Cidade - UF"></div>
+          </div>
+          <label>O que será transportado? *</label>
+          <input name="produto" required maxlength="150" value="${d('produto')}" placeholder="Ex: eletrônicos, alimentos, peças...">
+          <label class="check"><input type="checkbox" name="produto_quimico" value="sim" ${dados.produto_quimico === 'sim' ? 'checked' : ''}> ⚠ É produto químico / perigoso <span class="muted">(exige motorista com curso MOPP)</span></label>
+          <div class="row">
+            <div><label>Peso aproximado (kg)</label><input name="peso_kg" type="number" step="0.01" min="0" value="${d('peso_kg')}" placeholder="1200"></div>
+            <div><label>Volume</label><input name="volume" maxlength="100" value="${d('volume')}" placeholder="Ex: 15 m³ ou 20 volumes"></div>
+            <div><label>Valor da mercadoria (R$)</label><input name="valor_mercadoria" type="number" step="0.01" min="0" value="${d('valor_mercadoria')}" placeholder="50000"></div>
+          </div>
+          <div class="row">
+            <div><label>Tipo de veículo</label><select name="tipo_veiculo">${optsVeic}</select></div>
+            <div><label>Data desejada da coleta</label><input name="data_coleta" type="date" value="${d('data_coleta')}"></div>
+            <div><label>Data desejada da entrega</label><input name="data_entrega" type="date" value="${d('data_entrega')}"></div>
+          </div>
+          <label>Observações</label>
+          <textarea name="observacoes" maxlength="1500" placeholder="Horário de coleta, necessidade de equipamentos, outras informações...">${d('observacoes')}</textarea>
+          <br><button type="submit">Enviar solicitação</button>
+        </form>
+      </div>
+    </div>
+  `, true);
+}
+
+// Confirmacao publica
+export function paginaSolicitacaoEnviada(s) {
+  return layout('Solicitação enviada', `
+    <div style="max-width:620px;margin:40px auto">
+      <div class="card" style="text-align:center">
+        <h1 style="margin-top:0">✅ Solicitação enviada!</h1>
+        <p>Recebemos o seu pedido de cotação <strong>${esc(s.origem)} → ${esc(s.destino)}</strong>.</p>
+        <p><strong>${esc(s.comercial)}</strong>, da nossa equipe comercial, vai entrar em contato com você em breve.</p>
+        <p class="muted">Número do pedido: <strong>${esc(s.protocolo)}</strong></p>
+      </div>
+    </div>
+  `, true);
+}
+
+const ROT_SOLIC = { nova: 'Nova', em_andamento: 'Em andamento', cotada: 'Cotação criada', descartada: 'Descartada' };
+const tagSolic = (st) => {
+  const cls = { nova: 'aberta', em_andamento: 'em_andamento', cotada: 'fechada' }[st];
+  return cls ? `<span class="tag ${cls}">${esc(ROT_SOLIC[st] || st)}</span>` : `<span class="tag" style="background:#e2e8f0;color:#475569">${esc(ROT_SOLIC[st] || st)}</span>`;
+};
+
+// Caixa de entrada das solicitacoes (interno)
+export function paginaSolicitacoes(lista, { filtro, links, contagem }) {
+  const abas = [['', 'Todas'], ['nova', 'Novas'], ['em_andamento', 'Em andamento'], ['cotada', 'Cotação criada'], ['descartada', 'Descartadas']]
+    .map(([id, nome]) => `<a href="/solicitacoes${id ? `?status=${id}` : ''}" class="fin-aba ${filtro === id ? 'ativa' : ''}">${nome}${contagem[id || 'todas'] ? ` (${contagem[id || 'todas']})` : ''}</a>`).join('');
+  const linhas = lista.map((s) => `
+    <tr>
+      <td><a href="/solicitacoes/${s.id}">#${s.id}</a><br><span class="muted">${fmtData(s.criado_em)}</span></td>
+      <td><strong>${esc(s.empresa)}</strong><br><span class="muted">${esc(s.contato)}${s.telefone ? ' · ' + esc(s.telefone) : ''}</span></td>
+      <td>${esc(s.origem)} → ${esc(s.destino)}<br><span class="muted">${esc(s.produto || '')}${s.produto_quimico === 'sim' ? ' ⚠ químico' : ''}</span></td>
+      <td>${esc(s.comercial)}</td>
+      <td>${tagSolic(s.status)}</td>
+      <td><a class="btn" style="padding:6px 12px;font-size:13px" href="/solicitacoes/${s.id}">Abrir</a></td>
+    </tr>`).join('') || '<tr><td colspan="6" class="muted">Nenhuma solicitação por aqui.</td></tr>';
+  const linkRow = (rot, url) => `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0">
+      <span style="min-width:150px;font-weight:600">${esc(rot)}</span>
+      <input readonly value="${esc(url)}" onclick="this.select()" style="flex:1;min-width:240px;padding:7px">
+      <button type="button" style="padding:7px 12px;font-size:13px" onclick="var i=this.previousElementSibling;i.select();navigator.clipboard&&navigator.clipboard.writeText(i.value);this.textContent='✔ Copiado';var b=this;setTimeout(function(){b.textContent='Copiar'},1800)">Copiar</button>
+    </div>`;
+  return layout('Solicitações de cotação', `
+    <h1>📨 Solicitações de cotação</h1>
+    <div class="card">
+      <h2 style="margin-top:0">🔗 Links para enviar ao cliente</h2>
+      <p class="muted">O cliente preenche os dados da cotação e o pedido chega aqui na hora, já cadastrado como lead. O comercial responsável é avisado por e-mail.</p>
+      ${linkRow('Link geral (divide entre os comerciais)', links.geral)}
+      ${links.porComercial.map((l) => linkRow(`Direto para ${l.nome}`, l.url)).join('')}
+    </div>
+    <div class="fin-abas">
+      <div class="abas">${abas}</div>
+    </div>
+    <div class="card">
+      <div class="tabela-wrap"><table>
+        <thead><tr><th>Pedido</th><th>Cliente</th><th>Carga e rota</th><th>Comercial</th><th>Situação</th><th></th></tr></thead>
+        <tbody>${linhas}</tbody>
+      </table></div>
+    </div>
+  `);
+}
+
+// Detalhe da solicitacao (interno)
+export function paginaSolicitacaoDetalhe(s, { lead, cotacao, aviso }) {
+  const acao = (status, rot, estilo = '') => `
+    <form method="post" action="/solicitacoes/${s.id}/status" style="margin:0">
+      <input type="hidden" name="status" value="${status}">
+      <button type="submit" style="padding:7px 14px;font-size:13px;${estilo}">${rot}</button>
+    </form>`;
+  const claro = 'background:#fff;color:#111317;border:1px solid #cbd5e1';
+  return layout(`Solicitação #${s.id}`, `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <h1 style="margin:0">Solicitação #${s.id} ${tagSolic(s.status)}</h1>
+      <a class="btn" style="background:#475569" href="/solicitacoes">← Voltar</a>
+    </div>
+    <br>
+    ${aviso ? `<div class="ok">${esc(aviso)}</div><br>` : ''}
+    <div class="card">
+      <h2 style="margin-top:0">Cliente</h2>
+      <div class="row">
+        <div><label>Empresa</label>${esc(s.empresa)}</div>
+        <div><label>CNPJ</label>${esc(s.cnpj || '—')}</div>
+        <div><label>Responsável</label>${esc(s.comercial)}</div>
+      </div>
+      <div class="row">
+        <div><label>Contato</label>${esc(s.contato)}</div>
+        <div><label>Telefone</label>${esc(s.telefone || '—')}</div>
+        <div><label>E-mail</label>${esc(s.email || '—')}</div>
+      </div>
+      <p class="muted" style="margin-bottom:0">Recebida em ${fmtData(s.criado_em)} · protocolo ${esc(s.protocolo)}
+        ${lead ? ` · Lead: <a href="/leads/${lead.id}">${esc(lead.empresa)}</a>` : ''}</p>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Carga e rota</h2>
+      <div class="row">
+        <div><label>Origem → Destino</label>${esc(s.origem)} → ${esc(s.destino)}</div>
+        <div><label>Produto</label>${esc(s.produto || '—')} ${s.produto_quimico === 'sim' ? '<span class="tag em_andamento">⚠ Químico</span>' : ''}</div>
+        <div><label>Tipo de veículo</label>${esc(s.tipo_veiculo || 'A definir')}</div>
+      </div>
+      <div class="row">
+        <div><label>Peso</label>${s.peso_kg != null && s.peso_kg !== '' ? esc(s.peso_kg) + ' kg' : '—'}</div>
+        <div><label>Volume</label>${esc(s.volume || '—')}</div>
+        <div><label>Valor da mercadoria</label>${s.valor_mercadoria != null && s.valor_mercadoria !== '' ? fmtMoeda(s.valor_mercadoria) : '—'}</div>
+      </div>
+      <div class="row">
+        <div><label>Coleta desejada</label>${s.data_coleta ? fmtDataSimples(s.data_coleta) : '—'}</div>
+        <div><label>Entrega desejada</label>${s.data_entrega ? fmtDataSimples(s.data_entrega) : 'A combinar'}</div>
+        <div></div>
+      </div>
+      ${s.observacoes ? `<label>Observações do cliente</label><div style="white-space:pre-wrap" class="muted">${esc(s.observacoes)}</div>` : ''}
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Andamento</h2>
+      ${cotacao ? `<p>✅ Cotação criada: <a href="/cotacoes/${cotacao.id}">#${cotacao.id}</a></p>` : ''}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        ${s.status !== 'cotada' ? `<a class="btn" href="/cotacoes/nova?solicitacao=${s.id}">📦 Gerar cotação com estes dados</a>` : ''}
+        ${s.status === 'nova' ? acao('em_andamento', '▶ Assumir / em andamento', claro) : ''}
+        ${s.status !== 'descartada' && s.status !== 'cotada' ? acao('descartada', '🗑 Descartar', 'background:#fff;color:#b91c1c;border:1px solid #fca5a5') : ''}
+        ${s.status === 'descartada' ? acao('nova', '↩ Reabrir', claro) : ''}
+        ${lead ? `<a class="btn" style="background:#475569" href="/leads/${lead.id}">🎯 Ver lead</a>` : ''}
+      </div>
     </div>
   `);
 }

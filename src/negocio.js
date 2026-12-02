@@ -42,11 +42,11 @@ export function faturamentoLiquidoDe(cotacao) {
 // Assinatura (hash) do estado atual dos dados. A tela consulta isto de tempos em tempos e
 // recarrega sozinha quando a assinatura muda (resposta de parceiro, prazo vencido, anexos etc.).
 export async function assinaturaDados() {
-  const { cots, convs } = await dadosParaAssinatura();
+  const { cots, convs, sols } = await dadosParaAssinatura();
   const agora = Date.now();
   const estado = {
     cots: cots.map((c) => ({ ...c, _vencida: !c.fechado_em && new Date(c.prazo_resposta).getTime() < agora })),
-    convs,
+    convs, sols,
   };
   return createHash('md5').update(JSON.stringify(estado)).digest('hex');
 }

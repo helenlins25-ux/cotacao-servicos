@@ -173,3 +173,17 @@ A consulta tenta, em ordem, **BrasilAPI → OpenCNPJ → CNPJ.ws** (todas gratui
 Se todas falharem, o motivo real aparece no log do Render (`[CNPJ] Consulta falhou...`) e o ADM pode abrir
 `/api/cnpj/diagnostico` para ver o status de cada fonte. Variáveis opcionais: `CNPJ_API_URL`, `CNPJ_API_URL2`,
 `CNPJ_API_URL3` (trocam a URL base de cada fonte). Código em `src/cnpj.js`.
+
+---
+
+## 📨 Solicitação de cotação pelo cliente (link público)
+
+O cliente abre `https://SEU-APP.onrender.com/solicitar` (sem login) e preenche empresa, contato, rota, carga, veículo e datas.
+Ao enviar, o sistema **cadastra o lead automaticamente** (origem "Link de cotação", etapa Novo, próximo contato = hoje; se já
+existir lead com o mesmo CNPJ ou e-mail, reaproveita e registra o contato no histórico), grava a **solicitação** e
+**avisa o comercial responsável por e-mail** (e os ADM, em cópia). Se o cliente informar e-mail, recebe uma confirmação.
+
+- **Link geral** divide os pedidos em rodízio entre Carlos, Everton e Tiago. **Links diretos** (`/solicitar?c=Tiago`) atribuem ao comercial.
+- O e-mail do comercial é o do usuário cujo nome começa com o nome dele (ex.: usuário "Tiago Silva" recebe os pedidos do Tiago).
+- Menu **Solicitações** (com selo de novas): lista, detalhe, assumir/descartar e **"Gerar cotação com estes dados"** (abre a nova cotação já preenchida e marca a solicitação como "Cotação criada").
+- Proteções: campo-armadilha anti-robô, limite de 8 envios por hora por IP, textos escapados, a página pública não mostra nada interno.

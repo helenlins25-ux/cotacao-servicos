@@ -14,7 +14,7 @@ export const ETAPAS_FINAIS = ['ganho', 'perdido'];
 export const nomeEtapa = (id) => ETAPAS.find((e) => e.id === id)?.nome || id;
 export const etapaValida = (id) => ETAPAS.some((e) => e.id === id);
 
-export const ORIGENS = ['Indicação', 'Site', 'WhatsApp', 'Ligação', 'E-mail', 'Redes sociais', 'Evento', 'Outro'];
+export const ORIGENS = ['Indicação', 'Site', 'Link de cotação', 'WhatsApp', 'Ligação', 'E-mail', 'Redes sociais', 'Evento', 'Outro'];
 export const TIPOS_CONTATO = ['Ligação', 'WhatsApp', 'E-mail', 'Reunião', 'Visita', 'Outro'];
 
 // "YYYY-MM-DD" a partir de string (SQLite) ou Date (Postgres)

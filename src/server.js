@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inicializarBanco, parceiros, cotacoes, convites, usuarios, leads, leadContatos, despesas } from './db.js';
+import { inicializarBanco, parceiros, cotacoes, convites, usuarios, leads, leadContatos, despesas, solicitacoes } from './db.js';
 import * as leadsMod from './leads.js';
 import { enviarEmail, mailMode } from './mailer.js';
 import * as negocio from './negocio.js';
@@ -224,6 +224,104 @@ async function executarTarefas(req) {
   return { enviados };
 }
 
+// ---- Solicitacao de cotacao pelo cliente (link publico /solicitar) ----
+const normNome = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const limitesSolicitacao = new Map(); // ip -> horarios dos ultimos envios
+function limiteExcedido(ip) {
+  const agora = Date.now();
+  const lista = (limitesSolicitacao.get(ip) || []).filter((t) => agora - t < 3600 * 1000);
+  const excedeu = lista.length >= 8; // no maximo 8 envios por hora por IP
+  if (!excedeu) lista.push(agora);
+  limitesSolicitacao.set(ip, lista);
+  return excedeu;
+}
+const ipDe = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+const textoCurto = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+const numeroOuNulo = (v) => { const n = Number(String(v ?? '').replace(',', '.')); return String(v ?? '').trim() !== '' && Number.isFinite(n) && n >= 0 ? n : null; };
+const dataOuNula = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+
+// Quem recebe o aviso: usuario cujo nome comeca com o nome do comercial + todos os ADM.
+async function destinatariosSolicitacao(comercial) {
+  const todos = await usuarios.listar();
+  const alvo = normNome(comercial);
+  const emails = new Set();
+  for (const u of todos) {
+    if (normNome(u.nome).split(/\s+/)[0] === alvo || u.perfil === 'adm') emails.add(u.email);
+  }
+  return [...emails];
+}
+
+async function avisarSolicitacao(req, s) {
+  const base = baseUrlDe(req);
+  const link = `${base}/solicitacoes/${s.id}`;
+  const linha = (rot, val) => (val ? `<tr><td style="padding:3px 12px 3px 0;color:#64748b">${escH(rot)}</td><td><strong>${escH(val)}</strong></td></tr>` : '');
+  const html = `<p>Olá! Chegou uma <strong>nova solicitação de cotação</strong> pelo link do cliente. Responsável: <strong>${escH(s.comercial)}</strong>.</p>
+    <table>
+      ${linha('Empresa', s.empresa)}${linha('Contato', s.contato)}${linha('Telefone', s.telefone)}${linha('E-mail', s.email)}
+      ${linha('Rota', `${s.origem} → ${s.destino}`)}${linha('Produto', s.produto + (s.produto_quimico === 'sim' ? ' (QUÍMICO)' : ''))}
+      ${linha('Peso', s.peso_kg != null ? `${s.peso_kg} kg` : '')}${linha('Veículo', s.tipo_veiculo)}
+    </table>
+    <p><a href="${link}">Abrir a solicitação e gerar a cotação</a></p>`;
+  const texto = `Nova solicitacao de cotacao #${s.id} (${s.comercial}): ${s.empresa} - ${s.origem} -> ${s.destino}. Abra: ${link}`;
+  try {
+    for (const to of await destinatariosSolicitacao(s.comercial)) {
+      try {
+        await enviarEmail({ to, subject: `📨 Nova solicitação de cotação #${s.id}: ${s.empresa} (${s.origem} → ${s.destino})`, html, text: texto });
+      } catch (e) { console.error(`[EMAIL] Falha ao avisar ${to} da solicitacao #${s.id}:`, e.message); }
+    }
+    // confirmacao ao cliente (se informou e-mail)
+    if (s.email) {
+      await enviarEmail({
+        to: s.email, subject: `Recebemos sua solicitação de cotação (${s.protocolo})`,
+        html: `<p>Olá, ${escH(s.contato)}!</p><p>Recebemos o seu pedido de cotação <strong>${escH(s.origem)} → ${escH(s.destino)}</strong>.</p>
+               <p><strong>${escH(s.comercial)}</strong>, da Stractton Group, vai entrar em contato com você em breve.</p><p>Número do pedido: <strong>${escH(s.protocolo)}</strong></p>`,
+        text: `Recebemos o seu pedido de cotacao ${s.origem} -> ${s.destino}. ${s.comercial}, da Stractton Group, entrara em contato. Pedido: ${s.protocolo}`,
+      }).catch((e) => console.error('[EMAIL] Falha na confirmacao ao cliente:', e.message));
+    }
+  } catch (e) { console.error('[SOLICITACAO] Falha ao avisar:', e.message); }
+}
+
+// Valida, cadastra o lead (ou reaproveita) e grava a solicitacao. Retorna { erro } ou { solicitacao }.
+async function registrarSolicitacao(b) {
+  const d = {
+    empresa: textoCurto(b.empresa, 150), contato: textoCurto(b.contato, 120), telefone: textoCurto(b.telefone, 30),
+    email: textoCurto(b.email, 150).toLowerCase(), cnpj: cnpjMod.limparCnpj(b.cnpj),
+    origem: textoCurto(b.origem, 150), destino: textoCurto(b.destino, 150), produto: textoCurto(b.produto, 150),
+    produto_quimico: b.produto_quimico === 'sim' ? 'sim' : '', volume: textoCurto(b.volume, 100),
+    tipo_veiculo: VEICULOS_SOLICITACAO.includes(b.tipo_veiculo) ? b.tipo_veiculo : '',
+    peso_kg: numeroOuNulo(b.peso_kg), valor_mercadoria: numeroOuNulo(b.valor_mercadoria),
+    data_coleta: dataOuNula(b.data_coleta), data_entrega: dataOuNula(b.data_entrega),
+    observacoes: String(b.observacoes ?? '').trim().slice(0, 1500),
+  };
+  const dadosForm = { ...d, cnpj: String(b.cnpj ?? '').slice(0, 18), data_coleta: d.data_coleta || '', data_entrega: d.data_entrega || '', peso_kg: b.peso_kg ?? '', valor_mercadoria: b.valor_mercadoria ?? '' };
+  const falha = (erro) => ({ erro, dados: dadosForm });
+  for (const [campo, rot] of [['empresa', 'o nome da empresa'], ['contato', 'o seu nome'], ['telefone', 'um telefone'], ['origem', 'a origem'], ['destino', 'o destino'], ['produto', 'o que será transportado']]) {
+    if (!d[campo]) return falha(`Informe ${rot}.`);
+  }
+  if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return falha('O e-mail informado não parece válido.');
+  if (d.cnpj && !cnpjMod.cnpjValido(d.cnpj)) return falha('O CNPJ informado não é válido. Confira os números ou deixe em branco.');
+
+  // lead existente (mesmo CNPJ ou e-mail) ou novo
+  const todosLeads = await leads.listar();
+  let lead = todosLeads.find((l) => (d.cnpj && l.cnpj === d.cnpj) || (d.email && String(l.email || '').toLowerCase() === d.email));
+  const comercialLink = negocio.COMERCIAIS.includes(b.c) ? b.c : null;
+  let comercial = comercialLink || (lead && negocio.COMERCIAIS.includes(lead.comercial) ? lead.comercial : null);
+  if (!comercial) comercial = negocio.COMERCIAIS[(await solicitacoes.contar()) % negocio.COMERCIAIS.length]; // rodizio
+  const resumo = `${d.origem} → ${d.destino} | ${d.produto}${d.produto_quimico ? ' (químico)' : ''}${d.peso_kg != null ? ` | ${d.peso_kg} kg` : ''}`;
+  if (!lead) {
+    lead = await leads.criar({
+      empresa: d.empresa, contato: d.contato, telefone: d.telefone, email: d.email, origem: 'Link de cotação',
+      comercial, etapa: 'novo', proximo_contato: agoraBrasilia().toISOString().slice(0, 10),
+      observacoes: `Lead criado automaticamente por solicitação de cotação do cliente.`,
+      cnpj: d.cnpj || null,
+    });
+  }
+  const s = await solicitacoes.criar({ ...d, protocolo: randomBytes(5).toString('hex'), comercial, lead_id: lead.id });
+  await leadContatos.criar(lead.id, 'Outro', `Solicitação de cotação #${s.id} recebida pelo link: ${resumo}`, 'Cliente (link de cotação)');
+  return { solicitacao: s };
+}
+const VEICULOS_SOLICITACAO = ['Fiorino', 'VUC', 'Van', 'Caminhão 3/4', 'Caminhão Toco', 'Caminhão Truck', 'Carreta', 'Bitrem'];
+
 // ---- Helpers do modulo Leads ----
 function lerDadosLead(b) {
   const t = (s) => String(s ?? '').trim();
@@ -395,7 +493,7 @@ async function handler(req, res) {
 
     // ======== AUTENTICACAO ========
     // Rotas publicas (sem login): link do parceiro (responder + veiculo) e a tela de login.
-    const ehRotaParceiro = /^\/responder\//.test(path) || /^\/veiculo\//.test(path);
+    const ehRotaParceiro = /^\/responder\//.test(path) || /^\/veiculo\//.test(path) || /^\/solicitar(\/|$)/.test(path);
     const ehLogin = (path === '/login');
 
     // Sessao atual (se houver)
@@ -454,6 +552,9 @@ async function handler(req, res) {
     }
     // ======== FIM AUTENTICACAO ========
 
+    // Selo de solicitacoes novas no menu
+    if (sessao && metodo === 'GET') views.definirSolicitacoesNovas(await solicitacoes.contarNovas().catch(() => 0));
+
     // Quem usa o sistema tambem dispara as tarefas (no maximo a cada 5 min, sem travar a tela).
     if (sessao && Date.now() - tarefasUltima > 5 * 60 * 1000) executarTarefas(req).catch(() => {});
 
@@ -499,6 +600,59 @@ async function handler(req, res) {
       if (!r.ok) return res.end(JSON.stringify({ erro: r.erro }));
       const existente = (await leads.listar()).find((x) => x.cnpj === r.dados.cnpj);
       return res.end(JSON.stringify({ ...r.dados, leadExistente: existente ? { id: existente.id, empresa: existente.empresa } : null }));
+    }
+
+    // ---- Solicitacao de cotacao pelo cliente (PUBLICO, sem login) ----
+    if (metodo === 'GET' && path === '/solicitar') {
+      return html(res, views.paginaSolicitar({ comercial: negocio.COMERCIAIS.includes(url.searchParams.get('c')) ? url.searchParams.get('c') : '' }));
+    }
+    if (metodo === 'POST' && path === '/solicitar') {
+      const b = await lerBody(req);
+      if (String(b.website || '').trim() !== '') return redirect(res, '/solicitar/ok/recebido'); // robo (campo escondido preenchido)
+      if (limiteExcedido(ipDe(req))) {
+        return html(res, views.paginaSimples('Muitas tentativas', 'Recebemos vários envios deste endereço. Aguarde um pouco e tente novamente, ou fale direto com a nossa equipe.', true), 429);
+      }
+      const r = await registrarSolicitacao(b);
+      if (r.erro) return html(res, views.paginaSolicitar({ dados: r.dados, erro: r.erro, comercial: negocio.COMERCIAIS.includes(b.c) ? b.c : '' }), 400);
+      await avisarSolicitacao(req, r.solicitacao);
+      return redirect(res, `/solicitar/ok/${r.solicitacao.protocolo}`);
+    }
+    let mSolOk = path.match(/^\/solicitar\/ok\/([a-z0-9]+)$/i);
+    if (metodo === 'GET' && mSolOk) {
+      const s = await solicitacoes.porProtocolo(mSolOk[1]);
+      if (!s) return html(res, views.paginaSimples('Solicitação enviada', '✅ Recebemos o seu pedido. Nossa equipe comercial entrará em contato em breve.', true));
+      return html(res, views.paginaSolicitacaoEnviada(s));
+    }
+
+    // ---- Caixa de entrada das solicitacoes (INTERNO) ----
+    if (metodo === 'GET' && path === '/solicitacoes') {
+      const todas = await solicitacoes.listar();
+      const filtro = ['nova', 'em_andamento', 'cotada', 'descartada'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : '';
+      const contagem = { todas: todas.length, nova: 0, em_andamento: 0, cotada: 0, descartada: 0 };
+      for (const s of todas) contagem[s.status] = (contagem[s.status] || 0) + 1;
+      const base = baseUrlDe(req);
+      return html(res, views.paginaSolicitacoes(filtro ? todas.filter((s) => s.status === filtro) : todas, {
+        filtro, contagem,
+        links: { geral: `${base}/solicitar`, porComercial: negocio.COMERCIAIS.map((nome) => ({ nome, url: `${base}/solicitar?c=${encodeURIComponent(nome)}` })) },
+      }));
+    }
+    let mSol = path.match(/^\/solicitacoes\/(\d+)$/);
+    if (metodo === 'GET' && mSol) {
+      const s = await solicitacoes.obter(mSol[1]);
+      if (!s) return html(res, views.paginaSimples('Não encontrada', 'Solicitação não encontrada. <a href="/solicitacoes">Voltar</a>'), 404);
+      const aviso = url.searchParams.get('ok') ? 'Situação atualizada.' : null;
+      return html(res, views.paginaSolicitacaoDetalhe(s, {
+        lead: s.lead_id ? await leads.obter(s.lead_id) : null,
+        cotacao: s.cotacao_id ? await cotacoes.obter(s.cotacao_id) : null, aviso,
+      }));
+    }
+    let mSolSt = path.match(/^\/solicitacoes\/(\d+)\/status$/);
+    if (metodo === 'POST' && mSolSt) {
+      const s = await solicitacoes.obter(mSolSt[1]);
+      if (!s) return html(res, views.paginaSimples('Não encontrada', 'Solicitação não encontrada. <a href="/solicitacoes">Voltar</a>'), 404);
+      const b = await lerBody(req);
+      if (['nova', 'em_andamento', 'descartada'].includes(b.status)) await solicitacoes.atualizarStatus(s.id, b.status);
+      return redirect(res, `/solicitacoes/${s.id}?ok=1`);
     }
 
     // ---- Assinatura dos dados (atualizacao automatica das telas internas) ----
@@ -796,9 +950,19 @@ async function handler(req, res) {
     if (metodo === 'GET' && path === '/cotacoes/nova') {
       // ?lead=ID pre-seleciona o lead (e o comercial dele) — vindo do botao "Gerar cotacao" no lead
       const todosLeads = await leads.listar();
-      const leadSel = todosLeads.find((l) => String(l.id) === String(url.searchParams.get('lead') || ''));
+      let leadSel = todosLeads.find((l) => String(l.id) === String(url.searchParams.get('lead') || ''));
+      // ?solicitacao=ID pre-preenche com os dados que o cliente informou no link publico
+      const sol = url.searchParams.get('solicitacao') ? await solicitacoes.obter(url.searchParams.get('solicitacao')) : null;
+      if (sol && !leadSel) leadSel = todosLeads.find((l) => l.id === sol.lead_id);
+      const pref = sol ? {
+        origem: sol.origem, destino: sol.destino, produto: sol.produto, produto_quimico: sol.produto_quimico, peso_kg: sol.peso_kg ?? '',
+        volume: sol.volume, valor_mercadoria: sol.valor_mercadoria ?? '', tipo_veiculo: sol.tipo_veiculo,
+        data_coleta: diaIso(sol.data_coleta), data_entrega: diaIso(sol.data_entrega),
+        observacoes: sol.observacoes ? `Observações do cliente: ${sol.observacoes}` : '',
+      } : null;
       return html(res, views.paginaNovaCotacao(await parceiros.listar(), negocio.COMERCIAIS, {
-        leads: todosLeads, leadId: leadSel?.id, comercial: leadSel?.comercial,
+        leads: todosLeads, leadId: leadSel?.id, comercial: sol?.comercial || leadSel?.comercial,
+        pref, solicitacaoId: sol ? sol.id : null,
       }));
     }
 
@@ -842,6 +1006,11 @@ async function handler(req, res) {
         const t = token();
         await convites.criar(c.id, parceiro.id, t);
         await enviarCotacaoAoParceiro(req, c, parceiro, t);
+      }
+      // veio de uma solicitacao do cliente: marca como cotada
+      if (body.solicitacao_id) {
+        const sol = await solicitacoes.obter(body.solicitacao_id);
+        if (sol) await solicitacoes.marcarCotada(sol.id, c.id);
       }
       return redirect(res, `/cotacoes/${c.id}`);
     }
