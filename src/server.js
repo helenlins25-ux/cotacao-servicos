@@ -497,12 +497,15 @@ async function handler(req, res) {
       const resumo = {
         aReceber: fin.totais.aReceber,
         profitParceiros: fin.totais.aPagar,
-        despesasAbertas: aberto.reduce((s, d) => s + Number(d.valor), 0),
+        // contas da empresa em aberto que vencem ate o fim do mes atual (inclui atrasadas de meses anteriores)
+        despesasMes: aberto.filter((d) => d.venc.slice(0, 7) <= hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
+        despesasProximos: aberto.filter((d) => d.venc.slice(0, 7) > hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
+        mesRotulo: ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'][Number(hoje.slice(5, 7)) - 1] + '/' + hoje.slice(0, 4),
         vencidas: aberto.filter((d) => d.venc < hoje).reduce((s, d) => s + Number(d.valor), 0),
         qtdVencidas: aberto.filter((d) => d.venc < hoje).length,
         pagasMes: todas.filter((d) => d.pagoDia.slice(0, 7) === hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
       };
-      resumo.saldo = resumo.aReceber - resumo.despesasAbertas - resumo.profitParceiros;
+      resumo.saldo = resumo.aReceber - resumo.despesasMes - resumo.profitParceiros;
       let lista = todas;
       if (situacao === 'aberto') lista = lista.filter((d) => !d.pagoDia);
       if (situacao === 'pago') lista = lista.filter((d) => d.pagoDia);
