@@ -35,7 +35,7 @@ function layout(title, body, externo = false) {
     : item('/', '📊', 'Dashboard', /^\/$/)
       + item('/cotacoes', '📋', 'Cotações', /^\/cotacoes(\/\d+.*)?$/)
       + item('/cotacoes/nova', '➕', 'Nova cotação', /^\/cotacoes\/nova$/)
-      + item('/financeiro', '💳', 'Financeiro', /^\/financeiro(\/contas)?$/)
+      + item('/financeiro', '💳', 'Financeiro', /^\/financeiro(\/(contas|indicadores))?$/)
       + item('/parceiros', '🤝', 'Parceiros', /^\/parceiros/);
   const ehAdm = _usuarioAtual && _usuarioAtual.perfil === 'adm';
   const rodapeLateral = `
@@ -721,7 +721,7 @@ function abasFinanceiro(ativa) {
          <a href="/financeiro/relatorio?por=parceiro">📊 Por parceiro</a></div>`
     : '';
   return `<div class="fin-abas">
-    <div class="abas">${aba('/financeiro', '📥 Contas a receber', 'receber')}${ehAdm ? aba('/financeiro/contas', '📤 Contas a pagar', 'pagar') : ''}</div>
+    <div class="abas">${aba('/financeiro', '📥 Contas a receber', 'receber')}${ehAdm ? aba('/financeiro/contas', '📤 Contas a pagar', 'pagar') : ''}${aba('/financeiro/indicadores', '📈 Indicadores', 'indicadores')}</div>
     ${acoes}
   </div>`;
 }
@@ -956,6 +956,119 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, pro
         cabs().forEach(function (c) { if (abertos.indexOf(c.dataset.k) >= 0) aplicar(c, true); });
       })();
     </script>
+  `);
+}
+
+
+// ---------------- INDICADORES FINANCEIROS ----------------
+export function paginaIndicadores(ind, ehAdm, periodos) {
+  const kpi = (cor, valor, rotulo, extra = '') =>
+    `<div class="kpi ${cor}"><div class="n"${extra}>${valor}</div><div class="l">${rotulo}</div></div>`;
+  const neg = (v) => (v < 0 ? ' style="color:#b91c1c"' : '');
+  const p1 = (n) => `${Number(n || 0).toFixed(1).replace('.', ',')}%`;
+  const optsPer = periodos.map((p) => `<option value="${p.id}" ${p.id === ind.periodo ? 'selected' : ''}>${p.nome}</option>`).join('');
+
+  // barras simples (CSS) para a evolucao mensal
+  const maxEv = Math.max(1, ...ind.evolucao.map((m) => Math.max(m.liquido, m.despesas || 0)));
+  const alt = (v) => (v > 0 ? Math.max(3, Math.round((v / maxEv) * 120)) : 0);
+  const colunas = ind.evolucao.map((m) => `
+    <div style="flex:1;min-width:46px;text-align:center">
+      <div style="height:124px;display:flex;align-items:flex-end;justify-content:center;gap:3px">
+        <div title="Líquido ${esc(fmtMoeda(m.liquido))}" style="width:40%;max-width:22px;height:${alt(m.liquido)}px;background:#22c55e;border-radius:4px 4px 0 0"></div>
+        ${ehAdm ? `<div title="Contas da empresa ${esc(fmtMoeda(m.despesas))}" style="width:40%;max-width:22px;height:${alt(m.despesas)}px;background:#f59e0b;border-radius:4px 4px 0 0"></div>` : ''}
+      </div>
+      <div class="muted" style="font-size:11px;margin-top:4px">${esc(m.rotulo)}</div>
+    </div>`).join('');
+  const linhasEv = ind.evolucao.slice().reverse().map((m) => `
+    <tr><td>${esc(m.rotulo)}</td><td>${m.qtd}</td><td>${fmtMoeda(m.bruto)}</td><td>${fmtMoeda(m.liquido)}</td>
+    ${ehAdm ? `<td>${fmtMoeda(m.despesas)}</td><td><strong style="${m.resultado < 0 ? 'color:#b91c1c' : ''}">${fmtMoeda(m.resultado)}</strong></td>` : ''}</tr>`).join('');
+
+  const rank = (titulo, lista, vazio = 'Sem dados no período.') => `
+    <div class="card" style="margin:0">
+      <h2>${titulo}</h2>
+      <div class="tabela-wrap"><table>
+        <thead><tr><th>Nome</th><th>Cotações</th><th>Frete</th><th>Líquido</th></tr></thead>
+        <tbody>${lista.map((g) => `<tr><td>${esc(g.nome)}</td><td>${g.qtd}</td><td>${fmtMoeda(g.frete)}</td><td><strong>${fmtMoeda(g.liquido)}</strong></td></tr>`).join('') || `<tr><td colspan="4" class="muted">${vazio}</td></tr>`}</tbody>
+      </table></div>
+    </div>`;
+
+  let blocoDespesas = '';
+  if (ehAdm && ind.despesas) {
+    const d = ind.despesas;
+    const maxCat = Math.max(1, ...d.porCategoria.map((c) => c.valor));
+    const cats = d.porCategoria.map((c) => `
+      <div style="margin:8px 0">
+        <div style="display:flex;justify-content:space-between;font-size:14px"><span>${esc(c.nome)}</span><strong>${fmtMoeda(c.valor)}</strong></div>
+        <div style="background:#e2e8f0;border-radius:6px;height:8px"><div style="background:#f59e0b;height:8px;border-radius:6px;width:${Math.round((c.valor / maxCat) * 100)}%"></div></div>
+      </div>`).join('') || '<p class="muted">Nenhuma conta lançada no período.</p>';
+    blocoDespesas = `
+    <h2 style="margin:24px 0 10px">📤 Contas da empresa</h2>
+    <div class="kpis">
+      ${kpi('amar', fmtMoeda(d.totalPeriodo), `Contas no período (${esc(ind.periodoNome.toLowerCase())})`)}
+      ${kpi('verd', fmtMoeda(d.pagoPeriodo), 'Já pago no período')}
+      ${kpi('amar', fmtMoeda(d.doMes), 'Vencem neste mês')}
+      ${kpi('amar', fmtMoeda(d.emAberto), 'Total em aberto')}
+      ${kpi(d.qtdVencidas ? 'amar' : 'verd', fmtMoeda(d.vencidas), `Vencidas (${d.qtdVencidas})`, d.qtdVencidas ? ' style="color:#b91c1c"' : '')}
+      ${kpi('azul', fmtMoeda(d.proximos), 'Meses seguintes')}
+    </div>
+    <div class="card" style="margin-top:14px"><h2>Contas por categoria</h2>${cats}</div>`;
+  }
+
+  return layout('Indicadores financeiros', `
+    <h1>💳 Financeiro</h1>
+    ${abasFinanceiro('indicadores')}
+    <form method="get" action="/financeiro/indicadores" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 16px">
+      <label style="margin:0">Período</label>
+      <select name="periodo" onchange="this.form.submit()" style="padding:7px;width:auto">${optsPer}</select>
+      <span class="muted">Baseado na data de fechamento das cotações.</span>
+    </form>
+
+    <h2 style="margin:0 0 10px">📊 Resultado das cotações</h2>
+    <div class="kpis">
+      ${kpi('verd', fmtMoeda(ind.liquido), 'Líquido (bruto − IR − profit do parceiro)')}
+      ${kpi('roxo', fmtMoeda(ind.bruto), 'Faturamento bruto')}
+      ${kpi('amar', fmtMoeda(ind.ir), 'Imposto de renda (10%)')}
+      ${kpi('amar', fmtMoeda(ind.profit), 'Profit dos parceiros')}
+    </div>
+    <div class="kpis" style="margin-top:14px">
+      ${kpi('azul', String(ind.qtd), 'Cotações fechadas')}
+      ${kpi('azul', p1(ind.margem), 'Margem líquida (líquido ÷ bruto)')}
+      ${kpi('azul', fmtMoeda(ind.ticketLiquido), 'Líquido médio por cotação')}
+      ${kpi('azul', fmtMoeda(ind.movimentado), 'Valor movimentado em fretes')}
+    </div>
+    ${ehAdm && ind.despesas ? `
+    <div class="kpis" style="margin-top:14px">
+      ${kpi('amar', fmtMoeda(ind.despesas.totalPeriodo), 'Contas da empresa no período')}
+      ${kpi(ind.resultado >= 0 ? 'verd' : 'amar', fmtMoeda(ind.resultado), 'Resultado (líquido − contas da empresa)', neg(ind.resultado))}
+    </div>` : ''}
+
+    <h2 style="margin:24px 0 10px">📥 Recebimento e profit dos parceiros</h2>
+    <div class="kpis">
+      ${kpi('verd', fmtMoeda(ind.recebido), 'Já recebido (bruto)')}
+      ${kpi('amar', fmtMoeda(ind.aReceber), 'A receber (bruto)')}
+      ${kpi('azul', p1(ind.pctRecebido), '% do bruto já recebido')}
+      ${kpi('verd', fmtMoeda(ind.profitPago), 'Profit dos parceiros pago')}
+      ${kpi('amar', fmtMoeda(ind.profitAPagar), 'Profit dos parceiros a pagar')}
+    </div>
+    <div style="background:#e2e8f0;border-radius:6px;height:10px;margin-top:12px"><div style="background:#22c55e;height:10px;border-radius:6px;width:${Math.min(100, Math.round(ind.pctRecebido))}%"></div></div>
+    ${blocoDespesas}
+
+    <h2 style="margin:24px 0 10px">📅 Evolução dos últimos 12 meses</h2>
+    <div class="card">
+      <p class="muted" style="margin-top:0"><span style="color:#22c55e">■</span> Líquido ${ehAdm ? '&nbsp; <span style="color:#f59e0b">■</span> Contas da empresa (por vencimento)' : ''}</p>
+      <div style="display:flex;gap:4px;align-items:flex-end;overflow-x:auto;padding-bottom:4px">${colunas}</div>
+      <div class="tabela-wrap" style="margin-top:14px"><table>
+        <thead><tr><th>Mês</th><th>Cotações</th><th>Bruto</th><th>Líquido</th>${ehAdm ? '<th>Contas da empresa</th><th>Resultado</th>' : ''}</tr></thead>
+        <tbody>${linhasEv}</tbody>
+      </table></div>
+    </div>
+
+    <h2 style="margin:24px 0 10px">🏆 Rankings do período</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
+      ${rank('Por comercial', ind.porComercial)}
+      ${rank('Top 5 clientes', ind.topClientes)}
+      ${rank('Top 5 parceiros', ind.topParceiros)}
+    </div>
   `);
 }
 

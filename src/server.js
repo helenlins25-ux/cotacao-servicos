@@ -13,6 +13,7 @@ import * as views from './views.js';
 import * as auth from './auth.js';
 import * as storage from './storage.js';
 import * as cnpjMod from './cnpj.js';
+import * as indicadoresMod from './indicadores.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(__dirname, '..', 'public');
@@ -505,6 +506,18 @@ async function handler(req, res) {
       const sig = await negocio.assinaturaDados();
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ sig }));
+    }
+
+    // ---- Indicadores financeiros (ADM + Comercial; dados das contas da empresa so para ADM) ----
+    if (metodo === 'GET' && path === '/financeiro/indicadores') {
+      const ehAdm = sessao.perfil === 'adm';
+      const hoje = agoraBrasilia().toISOString().slice(0, 10);
+      const fin = await negocio.calcularFinanceiro();
+      const ind = indicadoresMod.calcularIndicadores({
+        itens: fin.itens, listaDespesas: ehAdm ? await despesas.listar() : null,
+        hoje, periodo: url.searchParams.get('periodo') || '12m', tz: TZ_OFFSET_HORAS,
+      });
+      return html(res, views.paginaIndicadores(ind, ehAdm, indicadoresMod.PERIODOS));
     }
 
     // ---- Contas a pagar da empresa (so ADM) ----
