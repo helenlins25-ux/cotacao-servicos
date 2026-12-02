@@ -1,6 +1,7 @@
 // Funcoes que geram as paginas HTML do sistema.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ETAPAS, nomeEtapa, ORIGENS, TIPOS_CONTATO, statusFollowUp } from './leads.js';
+import { pendenciasDe } from './negocio.js';
 
 // Escapa texto digitado por usuarios antes de colocar no HTML (evita injecao de HTML/script).
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -463,6 +464,12 @@ export function paginaListaCotacoes(cotacoes) {
     if (c.veiculo_placa) return `<span class="tag fechada">🚚 ${esc(c.veiculo_placa)}</span>`;
     return '<span class="tag em_andamento">⏳ Aguardando</span>';
   };
+  const pendenciasCel = (c) => {
+    const lista = pendenciasDe(c);
+    if (lista.length === 0) return '<span class="tag fechada">✅ Tudo em dia</span>';
+    const aguardando = c.status !== 'fechada';
+    return lista.map((t) => `<span class="tag ${aguardando ? 'aberta' : 'em_andamento'}" style="margin:0 4px 4px 0;display:inline-block">${aguardando ? '⏳' : '❗'} ${esc(t)}</span>`).join('');
+  };
   const linhas = cotacoes.map(c => `
     <tr>
       <td><a href="/cotacoes/${c.id}">#${c.id}</a></td>
@@ -473,7 +480,8 @@ export function paginaListaCotacoes(cotacoes) {
       <td><span class="tag ${c.status}">${rotuloStatus[c.status] || c.status}</span></td>
       <td>${veiculoCel(c)}</td>
       <td>${c.status === 'fechada' ? fmtMoeda(c.faturamento) : '<span class="muted">—</span>'}</td>
-    </tr>`).join('') || '<tr><td colspan="8" class="muted">Nenhuma cotação criada ainda.</td></tr>';
+      <td>${pendenciasCel(c)}</td>
+    </tr>`).join('') || '<tr><td colspan="9" class="muted">Nenhuma cotação criada ainda.</td></tr>';
 
   return layout('Cotações', `
     <h1>Cotações</h1>
@@ -481,7 +489,7 @@ export function paginaListaCotacoes(cotacoes) {
       <a class="btn" href="/cotacoes/nova">+ Nova cotação</a>
       <br><br>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>Trajeto</th><th>Comercial</th><th>Respostas</th><th>Prazo</th><th>Status</th><th>Veículo</th><th>Faturamento</th></tr></thead>
+        <thead><tr><th>#</th><th>Trajeto</th><th>Comercial</th><th>Respostas</th><th>Prazo</th><th>Status</th><th>Veículo</th><th>Faturamento</th><th>Pendências</th></tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
     </div>

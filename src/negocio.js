@@ -38,6 +38,29 @@ export function faturamentoLiquidoDe(cotacao) {
   return faturamentoDe(cotacao) - Number(cotacao.bonificacao || 0);
 }
 
+// Lista o que ainda esta pendente de preenchimento/informacao numa cotacao (ja processada).
+export function pendenciasDe(c) {
+  const p = [];
+  if (c.status === 'encerrada_sem_proposta') return ['Sem proposta recebida'];
+  if (c.status === 'aberta' || c.status === 'em_andamento') {
+    const faltam = c.convidados - c.respondidas;
+    return [faltam > 0 ? `Aguardando ${faltam} resposta${faltam > 1 ? 's' : ''}` : 'Aguardando fim do prazo'];
+  }
+  // fechada
+  const temVeiculo = Boolean(c.veiculo_placa);
+  if (!temVeiculo) p.push('Placa e motorista');
+  if (c.produto_quimico === 'sim') {
+    if (!c.cnh_url) p.push('CNH');
+    if (!c.mopp_url) p.push('Curso MOPP');
+  }
+  if (temVeiculo) {
+    if (c.coletado !== 'sim') p.push('Coleta');
+    if (c.entregue !== 'sim') p.push('Entrega');
+    else if (!c.comprovante_url) p.push('Comprovante');
+  }
+  return p;
+}
+
 // Fecha automaticamente a cotacao pelo MENOR valor, se o prazo venceu e ainda
 // nao foi fechada. Retorna a cotacao (possivelmente atualizada).
 export async function fecharSeVencido(cotacao) {
