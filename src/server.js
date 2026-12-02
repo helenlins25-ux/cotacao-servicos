@@ -398,6 +398,24 @@ async function handler(req, res) {
       const msg = url.searchParams.get('ok') ? 'Controle financeiro atualizado com sucesso!' : null;
       return html(res, views.paginaFinanceiro(fin, msg));
     }
+    // ---- Relatorio financeiro por Cliente / Parceiro (tela e CSV) ----
+    if (metodo === 'GET' && (path === '/financeiro/relatorio' || path === '/financeiro/relatorio.csv')) {
+      const por = url.searchParams.get('por') === 'parceiro' ? 'parceiro' : 'cliente';
+      const rel = await negocio.relatorioFinanceiro(por, url.searchParams.get('nome') || '');
+      if (path === '/financeiro/relatorio') return html(res, views.paginaRelatorioFinanceiro(rel));
+      const num = (v) => Number(v || 0).toFixed(2).replace('.', ',');
+      // evita que o Excel interprete texto como formula (=, +, -, @)
+      const txt = (v) => { let x = String(v ?? '').replace(/[\r\n]+/g, ' '); if (/^[=+\-@]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
+      const cab = ['Cotação', por === 'parceiro' ? 'Parceiro' : 'Cliente', por === 'parceiro' ? 'Cliente' : 'Parceiro', 'Origem', 'Destino', 'Valor do frete', 'Faturamento bruto', 'IR (10%)', 'Bonificação', 'Líquido', 'Situação'];
+      const linhas = rel.itens
+        .slice().sort((a, b) => (por === 'parceiro' ? a.parceiroNome : a.clienteNome).localeCompare(por === 'parceiro' ? b.parceiroNome : b.clienteNome, 'pt-BR') || a.id - b.id)
+        .map((i) => [i.id, por === 'parceiro' ? i.parceiroNome : i.clienteNome, por === 'parceiro' ? i.clienteNome : i.parceiroNome,
+          i.origem, i.destino, num(i.valor_fechado), num(i.bruto), num(i.ir), num(i.bonificacao), num(i.liquidoAposIR), i.recebido ? 'Recebido' : 'A receber']
+          .map((v, k) => (k === 0 || (k >= 5 && k <= 9) ? String(v) : txt(v))).join(';'));
+      const csv = '\uFEFF' + [cab.map(txt).join(';'), ...linhas].join('\r\n');
+      res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="relatorio-financeiro-${por}.csv"` });
+      return res.end(csv);
+    }
     let mFin = path.match(/^\/cotacoes\/(\d+)\/financeiro$/);
     if (metodo === 'POST' && mFin) {
       const c = await cotacoes.obter(mFin[1]);

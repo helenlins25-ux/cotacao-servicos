@@ -1,8 +1,10 @@
 // Regras de negocio: status, fechamento automatico, faturamento, dashboard.
-import { parceiros, cotacoes, convites } from './db.js';
+import { parceiros, cotacoes, convites, leads } from './db.js';
 
 export const COMERCIAIS = ['Carlos', 'Everton', 'Tiago'];
 export const PERC_FIXO = 0.02; // 2% sobre o valor do frete vencedor
+export const PERC_IR = 0.10;   // 10% do faturamento bruto, referente ao imposto de renda
+export const SEM_CLIENTE = 'Sem cliente (cotação avulsa)';
 
 export function expirada(cotacao) {
   return new Date(cotacao.prazo_resposta) < new Date();
@@ -94,19 +96,47 @@ export async function cotacoesDoLead(leadId) {
 export async function calcularFinanceiro() {
   const lista = (await carregarCotacoesProcessadas()).filter((c) => c.status === 'fechada');
   const todosParceiros = await parceiros.listar();
+  const todosLeads = await leads.listar();
   const nomeParceiro = (id) => todosParceiros.find((p) => p.id === id)?.nome || '—';
+  // Cliente = empresa do lead de origem da cotacao (sem lead = avulsa)
+  const nomeCliente = (id) => (id ? todosLeads.find((l) => l.id === id)?.empresa : null) || SEM_CLIENTE;
 
-  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0 };
+  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, liquidoAposIR: 0 };
   const itens = lista.map((c) => {
     const bonificacao = Number(c.bonificacao || 0);
     const recebido = Boolean(c.recebido_em);
     const temBonif = bonificacao > 0;
     const bonifPaga = temBonif && Boolean(c.bonificacao_paga_em);
-    if (recebido) t.recebido += c.faturamento; else t.aReceber += c.faturamento;
+    const bruto = c.faturamento;
+    const ir = bruto * PERC_IR;
+    const liquidoAposIR = bruto - ir - bonificacao;
+    if (recebido) t.recebido += bruto; else t.aReceber += bruto;
     if (temBonif) { if (bonifPaga) t.pago += bonificacao; else t.aPagar += bonificacao; }
-    return { ...c, parceiroNome: nomeParceiro(c.parceiro_vencedor), bonificacao, recebido, temBonif, bonifPaga };
+    t.bruto += bruto; t.ir += ir; t.liquidoAposIR += liquidoAposIR;
+    return {
+      ...c, parceiroNome: nomeParceiro(c.parceiro_vencedor), clienteNome: nomeCliente(c.lead_id),
+      bonificacao, recebido, temBonif, bonifPaga, bruto, ir, liquidoAposIR,
+    };
   });
   return { itens, totais: t };
+}
+
+// Relatorio financeiro agrupado por 'cliente' ou 'parceiro'. filtro (opcional) = nome exato do grupo.
+export async function relatorioFinanceiro(por, filtro) {
+  const { itens } = await calcularFinanceiro();
+  const chave = (i) => (por === 'parceiro' ? i.parceiroNome : i.clienteNome);
+  const selecionados = itens.filter((i) => !filtro || chave(i) === filtro);
+  const grupos = new Map();
+  for (const i of selecionados) {
+    const k = chave(i);
+    if (!grupos.has(k)) grupos.set(k, { nome: k, qtd: 0, valorFrete: 0, bruto: 0, ir: 0, bonificacao: 0, liquidoAposIR: 0, itens: [] });
+    const g = grupos.get(k);
+    g.qtd++; g.valorFrete += Number(i.valor_fechado || 0); g.bruto += i.bruto; g.ir += i.ir;
+    g.bonificacao += i.bonificacao; g.liquidoAposIR += i.liquidoAposIR; g.itens.push(i);
+  }
+  const lista = [...grupos.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const nomes = [...new Set(itens.map(chave))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return { por, filtro: filtro || '', grupos: lista, nomes, itens: selecionados };
 }
 
 // Monta os indicadores do dashboard.
