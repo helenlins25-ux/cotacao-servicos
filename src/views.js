@@ -639,6 +639,15 @@ export function paginaDetalheCotacao(c, convites, info) {
           <div></div>
         </div>` : ''}
       ` : '<p class="muted">Aguardando o parceiro vencedor informar os dados do veículo (via link enviado por e-mail).</p>'}
+      <hr style="border:none;border-top:1px solid var(--borda);margin:16px 0">
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+        <form method="post" action="/cotacoes/${c.id}/lembrete" style="margin:0">
+          <button type="submit" style="padding:7px 14px;font-size:13px">📧 Enviar lembrete de coleta agora</button>
+        </form>
+        <span class="muted">${c.lembrete_coleta_em
+          ? 'Lembrete enviado em ' + fmtData(c.lembrete_coleta_em) + '.'
+          : (c.data_coleta ? 'O parceiro recebe o lembrete automaticamente no dia da coleta (' + fmtDataSimples(c.data_coleta) + ').' : 'Sem data de coleta: o lembrete automático não será enviado.')}</span>
+      </div>
     </div>`;
   }
 

@@ -59,6 +59,8 @@ export async function inicializarBanco() {
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS bonificacao NUMERIC DEFAULT 0`);
   // Produto quimico: exige CNH do motorista e curso MOPP (anexados pelo parceiro vencedor)
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS produto_quimico TEXT`);
+  // Lembrete enviado ao parceiro vencedor no dia da coleta (evita duplicar)
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS lembrete_coleta_em TIMESTAMPTZ`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS cnh_url TEXT`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS mopp_url TEXT`);
   // Controle financeiro: data em que recebemos do parceiro / pagamos a bonificacao (vazio = pendente)
@@ -224,6 +226,8 @@ export const cotacoes = {
        WHERE id = $1 RETURNING *`,
       [Number(id), placa || null, motorista || null, telefone || null]
     )).rows[0],
+  marcarLembreteColeta: async (id) =>
+    (await query('UPDATE cotacoes SET lembrete_coleta_em = now() WHERE id = $1 RETURNING *', [Number(id)])).rows[0],
   definirQuimico: async (id, sim) =>
     (await query('UPDATE cotacoes SET produto_quimico = $2 WHERE id = $1 RETURNING *', [Number(id), sim ? 'sim' : null])).rows[0],
   // Documentos do motorista (produto quimico): tipo = 'cnh' | 'mopp'

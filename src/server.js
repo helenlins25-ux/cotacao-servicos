@@ -1,6 +1,6 @@
 // Servidor HTTP usando apenas a lib padrao do Node.js (sem express).
 import http from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, extname } from 'node:path';
@@ -22,6 +22,8 @@ const BASE_URL = process.env.BASE_URL || `http://localhost:${PORT}`;
 
 function baseUrlDe(req) {
   if (process.env.BASE_URL) return process.env.BASE_URL.replace(/\/$/, '');
+  // sem requisicao (tarefas automaticas): usa a URL publica que o Render informa
+  if (!req) return String(process.env.RENDER_EXTERNAL_URL || BASE_URL).replace(/\/$/, '');
   const proto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   if (host) return `${proto}://${host}`;
@@ -154,6 +156,70 @@ async function notificarFechamentosPendentes(req) {
   } catch (e) {
     console.error('[NOTIF] Erro ao notificar fechamentos pendentes:', e.message);
   }
+}
+
+// ---- Lembrete de coleta (e-mail ao parceiro vencedor no dia da coleta, com o mesmo link /veiculo) ----
+const LEMBRETE_HORA = Number(process.env.LEMBRETE_HORA ?? 7); // a partir de que hora (Brasilia) enviar
+const escH = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const agoraBrasilia = () => new Date(Date.now() + TZ_OFFSET_HORAS * 3600 * 1000);
+const diaIso = (d) => (!d ? '' : (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10));
+
+// Envia o lembrete para o vencedor da cotacao c. Retorna true se enviou.
+async function enviarLembreteColeta(req, c) {
+  const convs = await convites.porCotacao(c.id);
+  const v = convs.find((x) => x.parceiro_id === c.parceiro_vencedor);
+  const p = v ? await parceiros.obter(v.parceiro_id) : null;
+  if (!v || !p) return false;
+  const link = `${baseUrlDe(req)}/veiculo/${v.token}`;
+  const faltas = [];
+  if (!c.veiculo_placa) faltas.push('os dados do veículo e do motorista');
+  if (c.produto_quimico === 'sim') {
+    if (!c.cnh_url) faltas.push('a CNH do motorista');
+    if (!c.mopp_url) faltas.push('o curso MOPP');
+  }
+  const pendentes = faltas.length ? `<p>⚠️ Ainda precisamos de: <strong>${faltas.map(escH).join(', ')}</strong>.</p>` : '';
+  await enviarEmail({
+    to: p.email,
+    subject: `📅 Hoje é o dia da coleta — cotação #${c.id}: ${c.origem} → ${c.destino}`,
+    html: `<p>Olá, ${escH(p.nome)}!</p>
+      <p>Hoje é o dia previsto para a <strong>coleta</strong> da cotação <strong>#${c.id}</strong> (${escH(c.origem)} → ${escH(c.destino)}).</p>
+      ${pendentes}
+      <p>Acesse o mesmo link de antes para informar se a mercadoria <strong>já foi coletada</strong> e, depois, se foi <strong>entregue</strong>, anexando o comprovante:</p>
+      <p><a href="${link}">${link}</a></p>
+      <p>Obrigado por trabalhar com a Stractton Group!</p>`,
+    text: `Ola, ${p.nome}! Hoje e o dia da coleta da cotacao #${c.id} (${c.origem} -> ${c.destino}).${faltas.length ? ' Ainda precisamos de: ' + faltas.join(', ') + '.' : ''}\nInforme a coleta/entrega e anexe o comprovante no link:\n${link}`,
+  });
+  await cotacoes.marcarLembreteColeta(c.id);
+  return true;
+}
+
+// Rotina periodica: fecha cotacoes vencidas, notifica resultados pendentes e envia os
+// lembretes de coleta do dia. Roda em segundo plano (timer), por chamada externa (/api/tarefas)
+// e, de forma limitada, quando alguem usa o sistema.
+let tarefasRodando = false;
+let tarefasUltima = 0;
+async function executarTarefas(req) {
+  if (tarefasRodando || !bancoPronto) return { enviados: 0, ocupado: true };
+  tarefasRodando = true; tarefasUltima = Date.now();
+  let enviados = 0;
+  try {
+    const lista = await negocio.carregarCotacoesProcessadas(); // fecha as vencidas
+    await notificarFechamentosPendentes(req);
+    const agora = agoraBrasilia();
+    if (agora.getUTCHours() >= LEMBRETE_HORA) {
+      const hoje = agora.toISOString().slice(0, 10);
+      for (const c of lista) {
+        if (c.status !== 'fechada' || !c.parceiro_vencedor || c.lembrete_coleta_em || c.coletado === 'sim') continue;
+        if (diaIso(c.data_coleta) !== hoje) continue;
+        try { if (await enviarLembreteColeta(req, c)) enviados++; }
+        catch (e) { console.error(`[LEMBRETE] Falha na cotacao #${c.id}:`, e.message); }
+      }
+    }
+  } catch (e) {
+    console.error('[TAREFAS] Erro:', e.message);
+  } finally { tarefasRodando = false; }
+  if (enviados) console.log(`[LEMBRETE] ${enviados} lembrete(s) de coleta enviado(s).`);
+  return { enviados };
 }
 
 // ---- Helpers do modulo Leads ----
@@ -355,6 +421,19 @@ async function handler(req, res) {
       return res.end();
     }
 
+    // Chamada externa (ex.: cron-job.org a cada 10 min) que acorda o app e roda as tarefas.
+    // Exige a variavel CRON_SECRET; sem ela, a rota nao existe.
+    if (metodo === 'GET' && path === '/api/tarefas') {
+      const segredo = process.env.CRON_SECRET;
+      const chave = url.searchParams.get('chave') || '';
+      if (!segredo || chave.length !== segredo.length || !timingSafeEqual(Buffer.from(chave), Buffer.from(segredo))) {
+        return html(res, views.paginaSimples('404', 'Página não encontrada.', true), 404);
+      }
+      const r = await executarTarefas(null);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ok: true, ...r }));
+    }
+
     // Proteção: tudo que NAO for rota do parceiro exige login.
     if (!ehRotaParceiro && !sessao) {
       return redirect(res, '/login');
@@ -364,6 +443,9 @@ async function handler(req, res) {
       return html(res, views.paginaSimples('Acesso negado', 'Apenas administradores podem gerenciar usuários. <a href="/">Voltar</a>'), 403);
     }
     // ======== FIM AUTENTICACAO ========
+
+    // Quem usa o sistema tambem dispara as tarefas (no maximo a cada 5 min, sem travar a tela).
+    if (sessao && Date.now() - tarefasUltima > 5 * 60 * 1000) executarTarefas(req).catch(() => {});
 
     // ---- Gestao de usuarios (so ADM) ----
     if (metodo === 'GET' && path === '/usuarios') {
@@ -706,6 +788,8 @@ async function handler(req, res) {
       else if (url.searchParams.get('reenviado') === 'falha') aviso = { tipo: 'warn', texto: '⚠️ Não foi possível enviar o e-mail (o link continua válido no painel).' };
       else if (url.searchParams.get('cancelado') === '1') aviso = { tipo: 'ok', texto: '✅ Convite do parceiro cancelado.' };
       else if (url.searchParams.get('renotificado') === '1') aviso = { tipo: 'ok', texto: '✅ Notificação de resultado reenviada aos parceiros.' };
+      else if (url.searchParams.get('lembrete') === 'ok') aviso = { tipo: 'ok', texto: '✅ Lembrete de coleta enviado ao parceiro por e-mail.' };
+      else if (url.searchParams.get('lembrete') === 'erro') aviso = { tipo: 'warn', texto: '⚠ Não foi possível enviar o lembrete por e-mail.' };
       else if (url.searchParams.get('lead_ok')) aviso = { tipo: 'ok', texto: '✅ Vínculo com o lead atualizado.' };
       const leadVinc = c.lead_id ? await leads.obter(c.lead_id) : null;
       return html(res, views.paginaDetalheCotacao(c, convComNome, {
@@ -726,6 +810,19 @@ async function handler(req, res) {
       }
       await cotacoes.vincularLead(c.id, alvo ? alvo.id : null);
       return redirect(res, `/cotacoes/${c.id}?lead_ok=1`);
+    }
+
+    // ---- Enviar o lembrete de coleta agora (INTERNO) ----
+    let mLemb = path.match(/^\/cotacoes\/(\d+)\/lembrete$/);
+    if (metodo === 'POST' && mLemb) {
+      const c = await cotacoes.obter(mLemb[1]);
+      if (!c || !c.fechado_em || !c.parceiro_vencedor) {
+        return html(res, views.paginaSimples('Erro', 'O lembrete só pode ser enviado em cotações fechadas. <a href="/cotacoes">Voltar</a>'), 409);
+      }
+      let ok = false;
+      try { ok = await enviarLembreteColeta(req, c); }
+      catch (e) { console.error('[LEMBRETE] Falha ao reenviar:', e.message); }
+      return redirect(res, `/cotacoes/${c.id}?lembrete=${ok ? 'ok' : 'erro'}`);
     }
 
     // ---- Marcar / desmarcar "produto quimico" numa cotacao existente (INTERNO) ----
@@ -1019,7 +1116,11 @@ function iniciar() {
     console.log(`\nServidor rodando em ${BASE_URL}`);
     console.log(`Modo de e-mail: ${mailMode.toUpperCase()}${mailMode === 'mock' ? ' (simulado — links aparecem no log)' : ''}\n`);
   });
-  prepararBancoComTentativas();
+  prepararBancoComTentativas().then(() => {
+    // enquanto o app estiver acordado, roda as tarefas a cada 10 minutos (e logo ao subir)
+    setTimeout(() => executarTarefas(null).catch(() => {}), 15000);
+    setInterval(() => executarTarefas(null).catch(() => {}), 10 * 60 * 1000);
+  });
 }
 
 iniciar();

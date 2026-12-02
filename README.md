@@ -141,3 +141,22 @@ O sistema é uma plataforma com **login único** e módulos selecionáveis no to
 - Quando um lead tem cotação fechada e ainda não está em "Ganho", o detalhe do lead sugere **"Marcar lead como Ganho"** (ação manual; a etapa nunca muda sozinha).
 - Excluir um lead **não apaga** as cotações vinculadas (elas ficam avulsas).
 - Dados do lead nunca aparecem para o parceiro (página de resposta, e-mails, relatório compartilhável).
+
+---
+
+## 📧 Lembrete de coleta (automático)
+
+No **dia da coleta** (a partir das 7h de Brasília, ajustável por `LEMBRETE_HORA`) o parceiro vencedor recebe
+de novo um e-mail com o **mesmo link** (`/veiculo/...`) para informar coleta, entrega e anexar o comprovante.
+Cada cotação recebe o lembrete uma única vez (`lembrete_coleta_em`); não envia se a coleta já foi marcada como feita.
+No detalhe da cotação há o botão **"Enviar lembrete de coleta agora"**.
+
+Como o Render (plano free) hiberna, o envio roda: (1) num timer a cada 10 min enquanto o app estiver acordado,
+(2) quando alguém usa o sistema, e (3) por uma chamada externa que acorda o app:
+`GET https://SEU-APP.onrender.com/api/tarefas?chave=<CRON_SECRET>` (agendar a cada 10 min em cron-job.org ou UptimeRobot).
+A rotina também fecha cotações vencidas e envia as notificações de resultado pendentes.
+
+| Variável | Função |
+|---|---|
+| `CRON_SECRET` | Senha da chamada externa `/api/tarefas` (sem ela, a rota não existe) |
+| `LEMBRETE_HORA` | Hora de Brasília a partir da qual o lembrete sai (padrão 7) |
