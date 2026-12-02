@@ -224,6 +224,8 @@ export const cotacoes = {
        WHERE id = $1 RETURNING *`,
       [Number(id), placa || null, motorista || null, telefone || null]
     )).rows[0],
+  definirQuimico: async (id, sim) =>
+    (await query('UPDATE cotacoes SET produto_quimico = $2 WHERE id = $1 RETURNING *', [Number(id), sim ? 'sim' : null])).rows[0],
   // Documentos do motorista (produto quimico): tipo = 'cnh' | 'mopp'
   salvarDocumento: async (id, tipo, url) => {
     const coluna = tipo === 'cnh' ? 'cnh_url' : 'mopp_url';

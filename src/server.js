@@ -721,6 +721,16 @@ async function handler(req, res) {
       return redirect(res, `/cotacoes/${c.id}?lead_ok=1`);
     }
 
+    // ---- Marcar / desmarcar "produto quimico" numa cotacao existente (INTERNO) ----
+    let mQuim = path.match(/^\/cotacoes\/(\d+)\/quimico$/);
+    if (metodo === 'POST' && mQuim) {
+      const c = await cotacoes.obter(mQuim[1]);
+      if (!c) return html(res, views.paginaSimples('Não encontrada', 'Cotação não encontrada. <a href="/cotacoes">Voltar</a>'), 404);
+      const b = await lerBody(req);
+      await cotacoes.definirQuimico(c.id, b.produto_quimico === 'sim');
+      return redirect(res, `/cotacoes/${c.id}`);
+    }
+
     // ---- Relatorio da cotacao (SEM bloco financeiro) ----
     let mRel = path.match(/^\/cotacoes\/(\d+)\/relatorio$/);
     if (metodo === 'GET' && mRel) {

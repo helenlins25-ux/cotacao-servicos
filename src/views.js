@@ -626,6 +626,10 @@ export function paginaDetalheCotacao(c, convites, info) {
         <div><label>Prazo para resposta</label>${fmtData(c.prazo_resposta)}</div>
       </div>
       ${c.observacoes ? `<label>Observações</label><div class="muted">${esc(c.observacoes)}</div>` : ''}
+      <form method="post" action="/cotacoes/${c.id}/quimico" style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+        <label class="check" style="margin:0"><input type="checkbox" name="produto_quimico" value="sim" ${c.produto_quimico === 'sim' ? 'checked' : ''}> ⚠️ Produto químico <span class="muted">(parceiro vencedor anexa CNH e curso MOPP)</span></label>
+        <button type="submit" style="padding:6px 14px;font-size:13px">Salvar</button>
+      </form>
     </div>
     ${blocoLead}
     ${blocoFechamento}
@@ -1277,7 +1281,7 @@ export function paginaVeiculo(c, info) {
 
   // 3) Bloco: documentos do motorista (so para produto quimico): CNH + curso MOPP
   let blocoDocs = '';
-  if (jaTemVeiculo && c.produto_quimico === 'sim') {
+  if (c.produto_quimico === 'sim') {
     const docForm = (tipo, titulo, url) => `
       <div>
         <label>${titulo} ${url ? '✅' : '<span class="muted">(pendente)</span>'}</label>
@@ -1291,7 +1295,7 @@ export function paginaVeiculo(c, info) {
       </div>`;
     blocoDocs = `
     <div class="card">
-      <h2>3. Documentos do motorista (produto químico)</h2>
+      <h2>Documentos do motorista (produto químico)</h2>
       <p class="muted">Por ser carga de produto químico, anexe a CNH do motorista e o certificado do curso MOPP. Aceitamos foto ou PDF (até 8 MB cada).</p>
       <div class="row">
         ${docForm('cnh', 'CNH do motorista', c.cnh_url)}
@@ -1300,7 +1304,7 @@ export function paginaVeiculo(c, info) {
     </div>`;
   }
 
-  return layout('Acompanhamento da viagem', avisoHtml + cabecalho + blocoVeiculo + blocoAndamento + blocoDocs, true);
+  return layout('Acompanhamento da viagem', avisoHtml + cabecalho + blocoVeiculo + blocoDocs + blocoAndamento, true);
 }
 
 // ---------------- LOGIN ----------------
