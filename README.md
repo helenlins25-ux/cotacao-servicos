@@ -160,3 +160,13 @@ A rotina também fecha cotações vencidas e envia as notificações de resultad
 |---|---|
 | `CRON_SECRET` | Senha da chamada externa `/api/tarefas` (sem ela, a rota não existe) |
 | `LEMBRETE_HORA` | Hora de Brasília a partir da qual o lembrete sai (padrão 7) |
+
+---
+
+## 🔎 Cadastro do lead pelo CNPJ
+
+No formulário do lead, ao digitar o CNPJ (ou clicar em "Buscar dados") o sistema consulta os dados públicos da
+Receita Federal pela **BrasilAPI** (gratuita, sem chave) e preenche empresa, telefone, e-mail, razão social, atividade,
+situação cadastral e endereço. Aceita o CNPJ numérico e o novo alfanumérico. Avisa se o CNPJ já existe em outro lead
+e se a situação cadastral não é "ATIVA". Se a consulta falhar, o cadastro manual continua funcionando.
+Variável opcional: `CNPJ_API_URL` (padrão `https://brasilapi.com.br/api/cnpj/v1`). Código em `src/cnpj.js`.

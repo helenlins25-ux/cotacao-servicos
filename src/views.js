@@ -1155,7 +1155,33 @@ function camposLead(l, comerciais) {
     .concat(comerciais.map((c) => `<option value="${esc(c)}" ${l?.comercial === c ? 'selected' : ''}>${esc(c)}</option>`)).join('');
   const optsOri = ['<option value="">Selecione...</option>']
     .concat(ORIGENS.map((o) => `<option value="${esc(o)}" ${l?.origem === o ? 'selected' : ''}>${esc(o)}</option>`)).join('');
+  const temInfo = l && (l.razao_social || l.endereco || l.atividade || l.situacao_cadastral);
+  const infoInicial = temInfo ? [
+    l.razao_social ? `<div><strong>Razão social:</strong> ${esc(l.razao_social)}</div>` : '',
+    l.situacao_cadastral ? `<div><strong>Situação cadastral:</strong> ${esc(l.situacao_cadastral)}</div>` : '',
+    l.atividade ? `<div><strong>Atividade:</strong> ${esc(l.atividade)}</div>` : '',
+    l.endereco ? `<div><strong>Endereço:</strong> ${esc(l.endereco)}</div>` : '',
+  ].join('') : '';
+  const cnpjMostrado = (() => {
+    const c = String(l?.cnpj ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    return c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c;
+  })();
   return `
+    <div class="row">
+      <div style="flex:2">
+        <label>CNPJ <span class="muted">(digite e os dados da empresa são preenchidos automaticamente)</span></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="cnpj-campo" name="cnpj" value="${esc(cnpjMostrado)}" maxlength="18" placeholder="00.000.000/0000-00" autocomplete="off" style="flex:1;min-width:200px">
+          <button type="button" id="cnpj-buscar" style="white-space:nowrap">🔍 Buscar dados</button>
+        </div>
+        <div id="cnpj-msg" class="muted" style="margin-top:4px"></div>
+        <input type="hidden" name="razao_social" value="${v('razao_social')}">
+        <input type="hidden" name="endereco" value="${v('endereco')}">
+        <input type="hidden" name="atividade" value="${v('atividade')}">
+        <input type="hidden" name="situacao_cadastral" value="${v('situacao_cadastral')}">
+        <div id="cnpj-info" style="${temInfo ? '' : 'display:none;'}margin-top:8px;background:#f8fafc;border:1px solid var(--borda);border-radius:10px;padding:10px 14px;font-size:14px">${infoInicial}</div>
+      </div>
+    </div>
     <div class="row">
       <div><label>Empresa *</label><input name="empresa" required value="${v('empresa')}" placeholder="Nome da empresa"></div>
       <div><label>Nome do contato</label><input name="contato" value="${v('contato')}" placeholder="Com quem falar"></div>
@@ -1173,7 +1199,85 @@ function camposLead(l, comerciais) {
       <div><label>Próximo contato</label><input name="proximo_contato" type="date" value="${esc(paraInputData(l?.proximo_contato))}"></div>
     </div>
     <label>Observações</label>
-    <textarea name="observacoes" placeholder="Informações importantes sobre o lead...">${v('observacoes')}</textarea>`;
+    <textarea name="observacoes" placeholder="Informações importantes sobre o lead...">${v('observacoes')}</textarea>
+    <script>
+    // Consulta de CNPJ: mascara, validacao e preenchimento automatico do cadastro (dados da Receita Federal)
+    (function () {
+      var campo = document.getElementById('cnpj-campo'), btn = document.getElementById('cnpj-buscar'),
+          msg = document.getElementById('cnpj-msg'), info = document.getElementById('cnpj-info');
+      if (!campo || !btn) return;
+      var form = campo.form, ultimo = '';
+      function f(nome) { return form.elements[nome]; }
+      function limpar(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 14); }
+      function mascara(c) {
+        var r = c.slice(0, 2);
+        if (c.length > 2) r += '.' + c.slice(2, 5);
+        if (c.length > 5) r += '.' + c.slice(5, 8);
+        if (c.length > 8) r += '/' + c.slice(8, 12);
+        if (c.length > 12) r += '-' + c.slice(12, 14);
+        return r;
+      }
+      function valido(c) {
+        if (!/^[A-Z0-9]{12}[0-9]{2}$/.test(c) || /^(\\d)\\1{13}$/.test(c)) return false;
+        function dv(base, pesos) {
+          var soma = 0; for (var i = 0; i < base.length; i++) soma += (base.charCodeAt(i) - 48) * pesos[i];
+          var r = soma % 11; return r < 2 ? 0 : 11 - r;
+        }
+        var d1 = dv(c.slice(0, 12), [5,4,3,2,9,8,7,6,5,4,3,2]);
+        var d2 = dv(c.slice(0, 12) + d1, [6,5,4,3,2,9,8,7,6,5,4,3,2]);
+        return c.slice(12) === '' + d1 + d2;
+      }
+      function aviso(texto, cor) { msg.textContent = texto; msg.style.color = cor || ''; }
+      function mostrarInfo(d) {
+        info.innerHTML = '';
+        [['Razão social', d.razao_social], ['Situação cadastral', d.situacao], ['Atividade', d.atividade], ['Endereço', d.endereco]].forEach(function (p) {
+          if (!p[1]) return;
+          var div = document.createElement('div'), b = document.createElement('strong');
+          b.textContent = p[0] + ': '; div.appendChild(b); div.appendChild(document.createTextNode(p[1])); info.appendChild(div);
+        });
+        info.style.display = info.children.length ? '' : 'none';
+      }
+      function buscar() {
+        var c = limpar(campo.value);
+        if (!valido(c)) { aviso(c.length === 14 ? '❌ CNPJ inválido. Confira os números.' : 'Digite os 14 caracteres do CNPJ.', '#b91c1c'); return; }
+        aviso('⏳ Consultando a Receita Federal...'); btn.disabled = true; ultimo = c;
+        fetch('/api/cnpj?numero=' + encodeURIComponent(c), { credentials: 'same-origin' })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (x) {
+            if (!x.ok) { aviso('❌ ' + (x.j.erro || 'Não foi possível consultar.'), '#b91c1c'); return; }
+            var d = x.j, emp = f('empresa'), tel = f('telefone'), em = f('email');
+            // preenche o que esta vazio ou o que a propria consulta preencheu antes (nunca sobrescreve o que a pessoa digitou)
+            function preencher(el, valor) {
+              if (!el) return;
+              if (!el.value || el.dataset.auto === '1') { el.value = valor || ''; el.dataset.auto = valor ? '1' : ''; }
+            }
+            preencher(emp, d.empresa); preencher(tel, d.telefone); preencher(em, d.email);
+            f('razao_social').value = d.razao_social || ''; f('endereco').value = d.endereco || '';
+            f('atividade').value = d.atividade || ''; f('situacao_cadastral').value = d.situacao || '';
+            campo.value = d.cnpj_formatado || mascara(c);
+            mostrarInfo(d);
+            var ativa = !d.situacao || /ativa/i.test(d.situacao);
+            if (d.leadExistente) {
+              msg.innerHTML = ''; var a = document.createElement('a'); a.href = '/leads/' + d.leadExistente.id; a.target = '_blank';
+              a.textContent = d.leadExistente.empresa + ' (#' + d.leadExistente.id + ')';
+              msg.appendChild(document.createTextNode('⚠ Já existe um lead com este CNPJ: ')); msg.appendChild(a); msg.style.color = '#b45309';
+            } else {
+              aviso(ativa ? '✅ Dados preenchidos. Confira e complete o restante.' : '⚠ Dados preenchidos, mas a situação cadastral é ' + d.situacao + '.', ativa ? '#166534' : '#b45309');
+            }
+          })
+          .catch(function () { aviso('❌ Falha de conexão. Tente novamente ou preencha manualmente.', '#b91c1c'); })
+          .then(function () { btn.disabled = false; });
+      }
+      campo.addEventListener('input', function () {
+        var c = limpar(campo.value); campo.value = mascara(c);
+        if (c.length < 14) { aviso(''); ultimo = ''; }
+        else if (c !== ultimo) buscar();
+      });
+      campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); buscar(); } });
+      btn.addEventListener('click', buscar);
+      ['empresa', 'telefone', 'email'].forEach(function (n) { var el = f(n); if (el) el.addEventListener('input', function () { el.dataset.auto = ''; }); });
+    })();
+    </script>`;
 }
 
 export function paginaLeadNovo(comerciais, erro, dados) {

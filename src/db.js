@@ -128,6 +128,10 @@ export async function inicializarBanco() {
       criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // Dados cadastrais do lead consultados pelo CNPJ (Receita Federal)
+  for (const col of ['cnpj', 'razao_social', 'endereco', 'atividade', 'situacao_cadastral']) {
+    await query(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS ${col} TEXT`);
+  }
   // Vinculo Lead -> Cotacao (opcional). Se o lead for excluido, a cotacao e mantida (lead_id vira nulo).
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL`);
 }
@@ -153,18 +157,22 @@ export const leads = {
   obter: async (id) => (await query('SELECT * FROM leads WHERE id = $1', [Number(id)])).rows[0],
   criar: async (d) =>
     (await query(
-      `INSERT INTO leads (empresa, contato, telefone, email, origem, comercial, etapa, proximo_contato, observacoes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      `INSERT INTO leads (empresa, contato, telefone, email, origem, comercial, etapa, proximo_contato, observacoes,
+                          cnpj, razao_social, endereco, atividade, situacao_cadastral)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
       [d.empresa, d.contato || null, d.telefone || null, d.email || null, d.origem || null,
-       d.comercial, d.etapa || 'novo', d.proximo_contato || null, d.observacoes || null]
+       d.comercial, d.etapa || 'novo', d.proximo_contato || null, d.observacoes || null,
+       d.cnpj || null, d.razao_social || null, d.endereco || null, d.atividade || null, d.situacao_cadastral || null]
     )).rows[0],
   atualizar: async (id, d) =>
     (await query(
       `UPDATE leads SET empresa = $2, contato = $3, telefone = $4, email = $5, origem = $6,
-         comercial = $7, etapa = $8, proximo_contato = $9, observacoes = $10, atualizado_em = now()
+         comercial = $7, etapa = $8, proximo_contato = $9, observacoes = $10,
+         cnpj = $11, razao_social = $12, endereco = $13, atividade = $14, situacao_cadastral = $15, atualizado_em = now()
        WHERE id = $1 RETURNING *`,
       [Number(id), d.empresa, d.contato || null, d.telefone || null, d.email || null, d.origem || null,
-       d.comercial, d.etapa, d.proximo_contato || null, d.observacoes || null]
+       d.comercial, d.etapa, d.proximo_contato || null, d.observacoes || null,
+       d.cnpj || null, d.razao_social || null, d.endereco || null, d.atividade || null, d.situacao_cadastral || null]
     )).rows[0],
   // usado ao registrar um contato: atualiza etapa e proximo contato
   atualizarAndamento: async (id, etapa, proximo_contato) =>

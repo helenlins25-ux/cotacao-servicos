@@ -12,6 +12,7 @@ import * as negocio from './negocio.js';
 import * as views from './views.js';
 import * as auth from './auth.js';
 import * as storage from './storage.js';
+import * as cnpjMod from './cnpj.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(__dirname, '..', 'public');
@@ -232,10 +233,14 @@ function lerDadosLead(b) {
     etapa: leadsMod.etapaValida(t(b.etapa)) ? t(b.etapa) : null,
     proximo_contato: /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : null,
     observacoes: t(b.observacoes),
+    cnpj: cnpjMod.limparCnpj(b.cnpj),
+    razao_social: t(b.razao_social).slice(0, 200), endereco: t(b.endereco).slice(0, 300),
+    atividade: t(b.atividade).slice(0, 200), situacao_cadastral: t(b.situacao_cadastral).slice(0, 60),
   };
 }
 function validarLead(d) {
   if (!d.empresa) return 'Informe o nome da empresa.';
+  if (d.cnpj && !cnpjMod.cnpjValido(d.cnpj)) return 'CNPJ inválido. Confira os números ou deixe o campo em branco.';
   if (!negocio.COMERCIAIS.includes(d.comercial)) return 'Selecione o comercial responsável.';
   return null;
 }
@@ -479,6 +484,15 @@ async function handler(req, res) {
       return redirect(res, '/usuarios?removido=1');
     }
 
+    // ---- Consulta de CNPJ (interno): preenche o cadastro do lead com dados da Receita ----
+    if (metodo === 'GET' && path === '/api/cnpj') {
+      const r = await cnpjMod.consultarCnpj(url.searchParams.get('numero') || '');
+      res.writeHead(r.ok ? 200 : r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      if (!r.ok) return res.end(JSON.stringify({ erro: r.erro }));
+      const existente = (await leads.listar()).find((x) => x.cnpj === r.dados.cnpj);
+      return res.end(JSON.stringify({ ...r.dados, leadExistente: existente ? { id: existente.id, empresa: existente.empresa } : null }));
+    }
+
     // ---- Assinatura dos dados (atualizacao automatica das telas internas) ----
     if (metodo === 'GET' && path === '/api/atualizacao') {
       const sig = await negocio.assinaturaDados();
@@ -634,7 +648,11 @@ async function handler(req, res) {
     }
     if (metodo === 'POST' && path === '/leads') {
       const dados = lerDadosLead(await lerBody(req));
-      const erro = validarLead(dados);
+      let erro = validarLead(dados);
+      if (!erro && dados.cnpj) {
+        const dup = (await leads.listar()).find((x) => x.cnpj === dados.cnpj);
+        if (dup) erro = `Já existe um lead com este CNPJ: ${dup.empresa} (#${dup.id}).`;
+      }
       if (erro) return html(res, views.paginaLeadNovo(negocio.COMERCIAIS, erro, dados), 400);
       const l = await leads.criar({ ...dados, etapa: dados.etapa || 'novo' });
       return redirect(res, `/leads/${l.id}?criado=1`);
@@ -660,7 +678,11 @@ async function handler(req, res) {
       }
       if (metodo === 'POST') { // editar dados
         const dados = lerDadosLead(await lerBody(req));
-        const erro = validarLead(dados);
+        let erro = validarLead(dados);
+        if (!erro && dados.cnpj) {
+          const dup = (await leads.listar()).find((x) => x.cnpj === dados.cnpj && x.id !== l.id);
+          if (dup) erro = `Já existe um lead com este CNPJ: ${dup.empresa} (#${dup.id}).`;
+        }
         if (erro) return html(res, views.paginaLeadDetalhe(l, await leadContatos.porLead(l.id), { ...ctxLead, erro }), 400);
         await leads.atualizar(l.id, { ...dados, etapa: dados.etapa || l.etapa });
         return redirect(res, `/leads/${l.id}?atualizado=1`);
