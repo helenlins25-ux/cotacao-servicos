@@ -516,9 +516,10 @@ async function handler(req, res) {
       const fin = await negocio.calcularFinanceiro();
       const aberto = todas.filter((d) => !d.pagoDia);
       const resumo = {
-        // a receber = valor LIQUIDO (bruto - IR - profit do parceiro) das cotacoes fechadas ainda nao recebidas
-        aReceber: fin.itens.filter((i) => !i.recebido).reduce((s, i) => s + i.liquidoAposIR, 0),
-        aReceberBruto: fin.totais.aReceber,
+        // mesmo valor LIQUIDO da aba Contas a receber: bruto - IR - profit do parceiro (todas as cotacoes fechadas)
+        aReceber: fin.totais.liquidoAposIR,
+        liquidoBruto: fin.totais.bruto,
+        liquidoIR: fin.totais.ir,
         profitParceiros: fin.totais.aPagar,
         // contas da empresa em aberto que vencem ate o fim do mes atual (inclui atrasadas de meses anteriores)
         despesasMes: aberto.filter((d) => d.venc.slice(0, 7) <= hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
