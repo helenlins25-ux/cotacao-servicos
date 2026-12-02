@@ -516,7 +516,9 @@ async function handler(req, res) {
       const fin = await negocio.calcularFinanceiro();
       const aberto = todas.filter((d) => !d.pagoDia);
       const resumo = {
-        aReceber: fin.totais.aReceber,
+        // a receber = valor LIQUIDO (bruto - IR - profit do parceiro) das cotacoes fechadas ainda nao recebidas
+        aReceber: fin.itens.filter((i) => !i.recebido).reduce((s, i) => s + i.liquidoAposIR, 0),
+        aReceberBruto: fin.totais.aReceber,
         profitParceiros: fin.totais.aPagar,
         // contas da empresa em aberto que vencem ate o fim do mes atual (inclui atrasadas de meses anteriores)
         despesasMes: aberto.filter((d) => d.venc.slice(0, 7) <= hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
@@ -526,7 +528,8 @@ async function handler(req, res) {
         qtdVencidas: aberto.filter((d) => d.venc < hoje).length,
         pagasMes: todas.filter((d) => d.pagoDia.slice(0, 7) === hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
       };
-      resumo.saldo = resumo.aReceber - resumo.despesasMes - resumo.profitParceiros;
+      // o profit dos parceiros ja esta descontado no liquido a receber, entao nao entra de novo aqui
+      resumo.saldo = resumo.aReceber - resumo.despesasMes;
       let lista = todas;
       if (situacao === 'aberto') lista = lista.filter((d) => !d.pagoDia);
       if (situacao === 'pago') lista = lista.filter((d) => d.pagoDia);

@@ -886,12 +886,12 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, pro
     ${abasFinanceiro('pagar')}
     ${msg ? `<div class="ok">${msg}</div><br>` : ''}
     <div class="kpis">
-      <div class="kpi verd"><div class="n">${fmtMoeda(resumo.aReceber)}</div><div class="l">A receber (cotações)</div></div>
+      <div class="kpi verd"><div class="n">${fmtMoeda(resumo.aReceber)}</div><div class="l">A receber (líquido das cotações)</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(resumo.despesasMes)}</div><div class="l">A pagar em ${esc(resumo.mesRotulo)}: contas da empresa</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(resumo.profitParceiros)}</div><div class="l">A pagar: profit dos parceiros</div></div>
-      <div class="kpi ${resumo.saldo >= 0 ? 'verd' : 'amar'}"><div class="n" style="${resumo.saldo < 0 ? 'color:#b91c1c' : ''}">${fmtMoeda(resumo.saldo)}</div><div class="l">Saldo de ${esc(resumo.mesRotulo)} (a receber − a pagar)</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(resumo.profitParceiros)}</div><div class="l">Profit dos parceiros a pagar (já descontado do líquido)</div></div>
+      <div class="kpi ${resumo.saldo >= 0 ? 'verd' : 'amar'}"><div class="n" style="${resumo.saldo < 0 ? 'color:#b91c1c' : ''}">${fmtMoeda(resumo.saldo)}</div><div class="l">Saldo de ${esc(resumo.mesRotulo)} (a receber líquido − contas a pagar)</div></div>
     </div>
-    <p class="muted" style="margin-top:8px">${resumo.qtdVencidas > 0 ? `⚠ <strong>${resumo.qtdVencidas} conta(s) vencida(s)</strong> somando ${fmtMoeda(resumo.vencidas)}. ` : ''}Pago neste mês: ${fmtMoeda(resumo.pagasMes)}. ${resumo.despesasProximos > 0 ? `Contas de meses seguintes (fora do saldo): ${fmtMoeda(resumo.despesasProximos)}. ` : ''}O saldo considera as contas da empresa que vencem até o fim do mês (inclui as atrasadas), o profit dos parceiros a pagar e o faturamento bruto das cotações ainda não recebido.</p>
+    <p class="muted" style="margin-top:8px">${resumo.qtdVencidas > 0 ? `⚠ <strong>${resumo.qtdVencidas} conta(s) vencida(s)</strong> somando ${fmtMoeda(resumo.vencidas)}. ` : ''}Pago neste mês: ${fmtMoeda(resumo.pagasMes)}. ${resumo.despesasProximos > 0 ? `Contas de meses seguintes (fora do saldo): ${fmtMoeda(resumo.despesasProximos)}. ` : ''}O a receber é o valor líquido das cotações ainda não recebidas (faturamento bruto ${fmtMoeda(resumo.aReceberBruto)} − imposto de renda − profit do parceiro). O saldo desconta dele as contas da empresa que vencem até o fim do mês (inclui as atrasadas).</p>
     <br>
     <div class="card">
       <h2>➕ Nova conta a pagar</h2>
