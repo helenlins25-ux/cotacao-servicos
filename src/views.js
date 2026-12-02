@@ -550,7 +550,7 @@ export function paginaDetalheCotacao(c, convites, info) {
       <div class="fech-grid">
         <div class="fech-item"><span class="fech-rot">Taxa fixa (2%)</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
         <div class="fech-sinal">+</div>
-        <div class="fech-item"><span class="fech-rot">Profit</span><span class="fech-val">${fmtMoeda(c.comissao_variavel)}</span></div>
+        <div class="fech-item"><span class="fech-rot">Profit Stractton</span><span class="fech-val">${fmtMoeda(c.comissao_variavel)}</span></div>
         <div class="fech-sinal">=</div>
         <div class="fech-item destaque"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
         <div class="fech-item sec"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
@@ -562,7 +562,7 @@ export function paginaDetalheCotacao(c, convites, info) {
       <form method="post" action="/cotacoes/${c.id}/comissao" class="fech-form">
         <div class="fech-form-titulo">✏️ Editar valores</div>
         <div class="fech-form-campos">
-          <div><label>Profit (R$)</label><input name="comissao_variavel" type="number" step="0.01" min="0" value="${Number(c.comissao_variavel || 0)}"></div>
+          <div><label>Profit Stractton (R$)</label><input name="comissao_variavel" type="number" step="0.01" min="0" value="${Number(c.comissao_variavel || 0)}"></div>
           <div><label>Profit do parceiro (R$)</label><input name="bonificacao" type="number" step="0.01" min="0" value="${Number(c.bonificacao || 0)}"></div>
           <div class="fech-btn"><button type="submit">Salvar</button></div>
         </div>
@@ -748,7 +748,7 @@ export function paginaRelatorioFinanceiro(r) {
 
   return layout(`Relatório por ${rotulo}`, `
     <h1>📊 Relatório financeiro por ${rotulo}</h1>
-    <p class="muted">Apenas cotações fechadas. Bruto = 2% do frete + profit. IR = 10% do bruto. Líquido = bruto − IR − profit do parceiro. Cliente = empresa do lead de origem da cotação.</p>
+    <p class="muted">Apenas cotações fechadas. Bruto = 2% do frete + profit Stractton. IR = 10% do bruto. Líquido = bruto − IR − profit do parceiro. Cliente = empresa do lead de origem da cotação.</p>
     <div class="card">
       <form method="get" action="/financeiro/relatorio" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0">
         <div><label style="margin:0 0 2px">Agrupar por</label>

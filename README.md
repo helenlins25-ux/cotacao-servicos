@@ -20,7 +20,7 @@ Inclui **dashboard de indicadores** e controle de **faturamento** interno.
 **Resposta do parceiro** (via link, sem login)
 - Informa valor do frete, prazo de entrega e comentário
 - Após o prazo, respostas são **bloqueadas** (o parceiro vê "prazo encerrado")
-- 🔒 O parceiro **nunca** vê faturamento, profit, vencedor ou valores de outros parceiros
+- 🔒 O parceiro **nunca** vê faturamento, profit Stractton, vencedor ou valores de outros parceiros
 
 **Status automáticos**
 | Status | Quando |
@@ -30,7 +30,7 @@ Inclui **dashboard de indicadores** e controle de **faturamento** interno.
 | 🟢 **Fechada** | Prazo encerrado → vence **automaticamente o menor valor** |
 
 **Faturamento** (interno)
-- **2% fixo** sobre o valor do frete vencedor + **profit** (editável no fechamento)
+- **2% fixo** sobre o valor do frete vencedor + **profit Stractton** (editável no fechamento)
 
 **Dashboard de indicadores**
 - Contadores: abertas / em andamento / fechadas
