@@ -511,7 +511,9 @@ async function handler(req, res) {
       if (situacao === 'pago') lista = lista.filter((d) => d.pagoDia);
       if (mesParam) lista = lista.filter((d) => d.venc.slice(0, 7) === mesParam);
       const msg = url.searchParams.get('ok') ? 'Contas a pagar atualizadas com sucesso!' : null;
-      return html(res, views.paginaContasPagar({ lista, resumo, situacao, mes: mesParam, hoje, msg }));
+      const profits = fin.itens.filter((i) => i.temBonif)
+        .sort((a, b) => Number(Boolean(a.bonifPaga)) - Number(Boolean(b.bonifPaga)) || b.id - a.id);
+      return html(res, views.paginaContasPagar({ lista, resumo, situacao, mes: mesParam, hoje, msg, profits, profitTotais: { aPagar: fin.totais.aPagar, pago: fin.totais.pago } }));
     }
     if (metodo === 'POST' && path === '/financeiro/contas') {
       const b = await lerBody(req);
@@ -534,6 +536,19 @@ async function handler(req, res) {
         const d = `${a}-${String(m).padStart(2, '0')}-${String(Math.min(dia, ultimo)).padStart(2, '0')}`;
         await despesas.criar({ descricao: repetir > 1 ? `${descricao} (${i + 1}/${repetir})` : descricao, categoria, valor, vencimento: d });
       }
+      return redirect(res, '/financeiro/contas?ok=1');
+    }
+    // Profit do parceiro: marcar como pago / desfazer (so ADM, fica em Contas a pagar)
+    let mProfit = path.match(/^\/financeiro\/contas\/profit\/(\d+)$/);
+    if (metodo === 'POST' && mProfit) {
+      const c = await cotacoes.obter(mProfit[1]);
+      if (!c || !c.fechado_em || !(Number(c.bonificacao || 0) > 0)) {
+        return html(res, views.paginaSimples('Erro', 'Esta cotação não tem profit do parceiro a pagar. <a href="/financeiro/contas">Voltar</a>'), 409);
+      }
+      const b = await lerBody(req);
+      const hoje = agoraBrasilia().toISOString().slice(0, 10);
+      const dataOk = /^\d{4}-\d{2}-\d{2}$/.test(String(b.pago_em || '')) ? b.pago_em : hoje;
+      await cotacoes.atualizarProfitPago(c.id, b.pago === 'sim' ? dataOk : null);
       return redirect(res, '/financeiro/contas?ok=1');
     }
     let mDesp = path.match(/^\/financeiro\/contas\/(\d+)\/(pagar|excluir)$/);
@@ -587,10 +602,8 @@ async function handler(req, res) {
       const hoje = new Date(Date.now() + TZ_OFFSET_HORAS * 3600 * 1000).toISOString().slice(0, 10);
       const dataValida = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? s : null);
       const recebido_em = body.recebido === 'sim' ? (dataValida(body.recebido_em) || hoje) : null;
-      // bonificacao so pode ser marcada como paga se existir valor de bonificacao
-      const temBonif = Number(c.bonificacao || 0) > 0;
-      const bonificacao_paga_em = (temBonif && body.bonif_paga === 'sim') ? (dataValida(body.bonif_paga_em) || hoje) : null;
-      await cotacoes.atualizarFinanceiro(c.id, { recebido_em, bonificacao_paga_em });
+      // (o pagamento do profit do parceiro agora e controlado em Financeiro > Contas a pagar)
+      await cotacoes.atualizarRecebido(c.id, recebido_em);
       return redirect(res, '/financeiro?ok=1');
     }
 

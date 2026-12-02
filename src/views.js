@@ -730,11 +730,7 @@ export function paginaFinanceiro(fin, msg) {
   const { itens, totais } = fin;
 
   const linhas = itens.map((c) => {
-    const bonifCel = c.temBonif
-      ? `${fmtMoeda(c.bonificacao)}<br>${c.bonifPaga
-          ? `<span class="tag fechada">✅ Paga em ${fmtDataSimples(c.bonificacao_paga_em)}</span>`
-          : '<span class="tag em_andamento">⏳ A pagar</span>'}`
-      : '<span class="muted">sem profit do parceiro</span>';
+    const bonifCel = c.temBonif ? fmtMoeda(c.bonificacao) : '<span class="muted">—</span>';
 
     const recebCel = c.recebido
       ? `<span class="tag fechada">✅ Recebido em ${fmtDataSimples(c.recebido_em)}</span>`
@@ -752,15 +748,6 @@ export function paginaFinanceiro(fin, msg) {
             <label style="margin:0 0 2px">Data</label>
             <input type="date" name="recebido_em" value="${paraInputData(c.recebido_em)}" style="padding:6px">
           </div>
-          ${c.temBonif ? `
-          <div>
-            <label style="margin:0 0 2px">Profit pago?</label>
-            <select name="bonif_paga" style="padding:6px"><option value="nao" ${c.bonifPaga ? '' : 'selected'}>Não</option><option value="sim" ${c.bonifPaga ? 'selected' : ''}>Sim</option></select>
-          </div>
-          <div>
-            <label style="margin:0 0 2px">Data</label>
-            <input type="date" name="bonif_paga_em" value="${paraInputData(c.bonificacao_paga_em)}" style="padding:6px">
-          </div>` : ''}
           <button type="submit" style="padding:7px 14px;font-size:13px">Salvar</button>
         </div>
       </form>`;
@@ -791,13 +778,11 @@ export function paginaFinanceiro(fin, msg) {
     <div class="kpis">
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.aReceber)}</div><div class="l">A receber</div></div>
       <div class="kpi verd"><div class="n">${fmtMoeda(totais.recebido)}</div><div class="l">Já recebido</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(totais.aPagar)}</div><div class="l">Profits do parceiro a pagar</div></div>
-      <div class="kpi verd"><div class="n">${fmtMoeda(totais.pago)}</div><div class="l">Profits do parceiro pagos</div></div>
     </div>
     <br>
     <div class="card">
       <h2>Cotações fechadas</h2>
-      <p class="muted">Marque se já recebemos o faturamento do parceiro e se o profit do parceiro já foi pago (essa opção só aparece quando há valor).</p>
+      <p class="muted">Marque se já recebemos o faturamento do parceiro. O pagamento do profit do parceiro é controlado na aba <a href="/financeiro/contas">Contas a pagar</a>.</p>
       <div class="tabela-wrap"><table>
         <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>IR (10% do bruto)</th><th>Profit do parceiro</th><th>Líquido</th><th>Controle</th></tr></thead>
         <tbody>${linhas}</tbody>
@@ -810,7 +795,7 @@ export function paginaFinanceiro(fin, msg) {
 
 // ---------------- CONTAS A PAGAR (despesas da empresa - so ADM) ----------------
 const CATEGORIAS_DESPESA = ['Alvará / Taxas', 'Internet / Telefone', 'Aluguel', 'Salários / Encargos', 'Impostos', 'Contador', 'Sistemas / Software', 'Marketing', 'Outros'];
-export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg }) {
+export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, profits = [], profitTotais = { aPagar: 0, pago: 0 } }) {
   // Uma linha de conta (parcela ou conta unica). gk = chave do grupo (parcelas ficam escondidas ate expandir).
   const linhaConta = (d, gk) => {
     const paga = Boolean(d.pagoDia);
@@ -875,6 +860,23 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg }) {
   ).join('') || '<tr><td colspan="5" class="muted">Nenhuma conta encontrada.</td></tr>';
   const temGrupos = ordem.some((o) => o.grupo);
 
+  const linhasProfit = profits.map((i) => {
+    const paga = Boolean(i.bonifPaga);
+    return `<tr>
+      <td><a href="/cotacoes/${i.id}">#${i.id}</a></td>
+      <td>${esc(i.origem)} → ${esc(i.destino)}</td>
+      <td>${esc(i.parceiroNome)}</td>
+      <td>${fmtMoeda(i.bonificacao)}</td>
+      <td>${paga ? `<span class="tag fechada">✅ Pago em ${fmtDataSimples(i.bonificacao_paga_em)}</span>` : '<span class="tag em_andamento">⏳ A pagar</span>'}</td>
+      <td>
+        <form method="post" action="/financeiro/contas/profit/${i.id}" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <input type="hidden" name="pago" value="${paga ? 'nao' : 'sim'}">
+          ${paga ? '' : `<input type="date" name="pago_em" value="${esc(hoje)}" style="padding:5px">`}
+          <button type="submit" style="padding:6px 12px;font-size:13px">${paga ? '↩ Desfazer pagamento' : '✔ Marcar como pago'}</button>
+        </form>
+      </td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="muted">Nenhuma cotação com profit do parceiro.</td></tr>';
+
   const totalLista = lista.reduce((s, d) => s + Number(d.valor), 0);
   const opt = (v, t) => `<option value="${v}" ${situacao === v ? 'selected' : ''}>${t}</option>`;
   const cats = CATEGORIAS_DESPESA.map((c) => `<option value="${esc(c)}">`).join('');
@@ -921,6 +923,15 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg }) {
         <thead><tr><th>Vencimento</th><th>Conta</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
         <tbody>${linhas}
         <tr><td colspan="2"><strong>Total listado</strong></td><td><strong>${fmtMoeda(totalLista)}</strong></td><td colspan="2"></td></tr></tbody>
+      </table></div>
+    </div>
+    <br>
+    <div class="card">
+      <h2>🤝 Profit dos parceiros (cotações fechadas)</h2>
+      <p class="muted">A pagar: <strong>${fmtMoeda(profitTotais.aPagar)}</strong> · Já pago: <strong>${fmtMoeda(profitTotais.pago)}</strong>. O valor do profit é definido no fechamento de cada cotação.</p>
+      <div class="tabela-wrap"><table>
+        <thead><tr><th>Cotação</th><th>Trajeto</th><th>Parceiro</th><th>Profit</th><th>Situação</th><th>Ações</th></tr></thead>
+        <tbody>${linhasProfit}</tbody>
       </table></div>
     </div>
     <script>
