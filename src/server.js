@@ -201,7 +201,7 @@ function lerBody(req) {
 
 // Le body multipart/form-data (para upload de arquivo). Retorna { campos, arquivo }.
 // arquivo = { nome, contentType, buffer } ou null. Limite de 8MB.
-function lerMultipart(req) {
+function lerMultipart(req, limiteMB = 8) {
   return new Promise((resolve, reject) => {
     const ct = req.headers['content-type'] || '';
     const m = ct.match(/boundary=(.+)$/);
@@ -211,7 +211,7 @@ function lerMultipart(req) {
     let tamanho = 0;
     req.on('data', (c) => {
       tamanho += c.length;
-      if (tamanho > 8 * 1024 * 1024) { reject(new Error('Arquivo muito grande (máx 8MB)')); req.destroy(); return; }
+      if (tamanho > limiteMB * 1024 * 1024) { reject(new Error('Arquivo muito grande (máx 8MB por arquivo)')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => {
@@ -785,11 +785,48 @@ async function handler(req, res) {
       if (!c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id) {
         return html(res, views.paginaSimples('Indisponível', 'Esta cotação não está disponível para preenchimento.', true), 403);
       }
-      const body = await lerBody(req);
-      if (!body.placa) {
-        return html(res, views.paginaSimples('Erro', 'Informe ao menos a placa do veículo. <a href="/veiculo/' + convite.token + '">Voltar</a>', true), 400);
+      const voltar = ' <a href="/veiculo/' + convite.token + '">Voltar</a>';
+      let body = {}, arquivos = {};
+      try {
+        const parsed = await lerMultipart(req, 17); // ate 2 documentos de 8 MB
+        body = parsed.campos; arquivos = parsed.arquivos;
+      } catch (e) {
+        return html(res, views.paginaSimples('Erro', 'Falha no envio: ' + e.message + voltar, true), 400);
       }
-      await cotacoes.salvarVeiculo(c.id, { placa: body.placa, motorista: body.motorista, telefone: body.telefone });
+      if (!String(body.placa || '').trim()) {
+        return html(res, views.paginaSimples('Erro', 'Informe ao menos a placa do veículo.' + voltar, true), 400);
+      }
+      // Produto quimico: CNH e MOPP sao pedidos junto com os dados do veiculo
+      const docs = {};
+      if (c.produto_quimico === 'sim' && storage.storageConfigurado()) {
+        for (const tipoDoc of ['cnh', 'mopp']) {
+          const arq = arquivos[tipoDoc];
+          if (!arq && !(tipoDoc === 'cnh' ? c.cnh_url : c.mopp_url)) {
+            return html(res, views.paginaSimples('Documento faltando', `Anexe ${tipoDoc === 'cnh' ? 'a CNH do motorista' : 'o curso MOPP'} para continuar.` + voltar, true), 400);
+          }
+          if (arq) {
+            if (storage.extDeTipo(arq.contentType) === 'bin') {
+              return html(res, views.paginaSimples('Arquivo não aceito', 'Envie foto (JPG, PNG, WEBP) ou PDF.' + voltar, true), 400);
+            }
+            if (arq.buffer.length > 8 * 1024 * 1024) {
+              return html(res, views.paginaSimples('Arquivo muito grande', 'Cada arquivo pode ter no máximo 8 MB.' + voltar, true), 400);
+            }
+            docs[tipoDoc] = arq;
+          }
+        }
+        try {
+          for (const [tipoDoc, arq] of Object.entries(docs)) {
+            // nome aleatorio: bucket publico + documento pessoal
+            const nome = `cotacao-${c.id}/${tipoDoc}-${randomBytes(12).toString('hex')}.${storage.extDeTipo(arq.contentType)}`;
+            const urlDoc = await storage.enviarArquivo(nome, arq.buffer, arq.contentType);
+            await cotacoes.salvarDocumento(c.id, tipoDoc, urlDoc);
+          }
+        } catch (e) {
+          console.error('[STORAGE] Falha no upload dos documentos:', e.message);
+          return html(res, views.paginaSimples('Erro no anexo', 'Não foi possível enviar os documentos: ' + e.message + voltar, true), 500);
+        }
+      }
+      await cotacoes.salvarVeiculo(c.id, { placa: String(body.placa).trim(), motorista: String(body.motorista || '').trim() });
       return redirect(res, `/veiculo/${convite.token}?veiculo_ok=1`);
     }
 

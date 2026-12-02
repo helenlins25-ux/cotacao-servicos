@@ -581,7 +581,6 @@ export function paginaDetalheCotacao(c, convites, info) {
         <div class="row">
           <div><label>Placa</label>${esc(c.veiculo_placa) || '—'}</div>
           <div><label>Motorista</label>${esc(c.motorista_nome) || '—'}</div>
-          <div><label>Telefone</label>${esc(c.motorista_telefone) || '—'}</div>
         </div>
         <p class="muted">Preenchido pelo parceiro vencedor em ${fmtData(c.veiculo_preenchido_em)}.</p>
         <hr style="border:none;border-top:1px solid var(--borda);margin:16px 0">
@@ -1091,7 +1090,6 @@ export function paginaRelatorio(c, convites, info) {
       <div class="row">
         <div><label>Placa</label>${esc(c.veiculo_placa) || '—'}</div>
         <div><label>Motorista</label>${esc(c.motorista_nome) || '—'}</div>
-        <div><label>Telefone</label>${esc(c.motorista_telefone) || '—'}</div>
       </div>
       <div class="row">
         <div><label>Coletou</label>${c.coletado === 'sim' ? '✅ Sim' : c.coletado === 'nao' ? '❌ Não' : '—'}</div>
@@ -1223,12 +1221,17 @@ export function paginaVeiculo(c, info) {
     blocoVeiculo = `
     <div class="card">
       <h2>1. Informe os dados do veículo e motorista</h2>
-      <form method="post" action="/veiculo/${info.token}">
+      <form method="post" action="/veiculo/${info.token}" enctype="multipart/form-data">
         <div class="row">
           <div><label>Placa do veículo *</label><input name="placa" required placeholder="ABC1D23"></div>
           <div><label>Nome do motorista</label><input name="motorista" placeholder="Nome completo"></div>
-          <div><label>Telefone do motorista</label><input name="telefone" placeholder="(00) 00000-0000"></div>
         </div>
+        ${c.produto_quimico === 'sim' ? (info.anexoAtivo ? `
+        <p class="muted" style="margin-top:16px">⚠️ Por ser carga de produto químico, anexe também os documentos do motorista (foto ou PDF, até 8 MB cada):</p>
+        <div class="row">
+          <div><label>CNH do motorista *</label><input type="file" name="cnh" accept="image/*,application/pdf" required></div>
+          <div><label>Curso MOPP *</label><input type="file" name="mopp" accept="image/*,application/pdf" required></div>
+        </div>` : '<p class="muted">⚠ O envio dos documentos (CNH e MOPP) ainda não está disponível.</p>') : ''}
         <br><button type="submit">Salvar dados do veículo</button>
       </form>
     </div>`;
@@ -1239,7 +1242,6 @@ export function paginaVeiculo(c, info) {
       <div class="row">
         <div><label>Placa</label>${esc(c.veiculo_placa) || '—'}</div>
         <div><label>Motorista</label>${esc(c.motorista_nome) || '—'}</div>
-        <div><label>Telefone</label>${esc(c.motorista_telefone) || '—'}</div>
       </div>
     </div>`;
   }
@@ -1281,7 +1283,7 @@ export function paginaVeiculo(c, info) {
 
   // 3) Bloco: documentos do motorista (so para produto quimico): CNH + curso MOPP
   let blocoDocs = '';
-  if (c.produto_quimico === 'sim') {
+  if (jaTemVeiculo && c.produto_quimico === 'sim') {
     const docForm = (tipo, titulo, url) => `
       <div>
         <label>${titulo} ${url ? '✅' : '<span class="muted">(pendente)</span>'}</label>
