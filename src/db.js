@@ -250,6 +250,18 @@ export const cotacoes = {
   },
 };
 
+// Dados que mudam durante o uso (respostas, veiculo, documentos, andamento, financeiro).
+// Usado so para detectar mudancas e atualizar a tela automaticamente.
+export async function dadosParaAssinatura() {
+  const cots = (await query(
+    `SELECT id, prazo_resposta, fechado_em, valor_fechado, comissao_variavel, bonificacao, lead_id, produto_quimico,
+            veiculo_placa, veiculo_preenchido_em, coletado, entregue, comprovante_url, cnh_url, mopp_url,
+            recebido_em, bonificacao_paga_em, resultado_notificado_em
+     FROM cotacoes ORDER BY id`)).rows;
+  const convs = (await query('SELECT id, cotacao_id, respondido_em, valor_cotado FROM convites ORDER BY id')).rows;
+  return { cots, convs };
+}
+
 // ---------- Convites ----------
 export const convites = {
   criar: async (cotacao_id, parceiro_id, token) =>

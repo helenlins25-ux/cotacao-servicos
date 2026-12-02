@@ -1,5 +1,6 @@
 // Regras de negocio: status, fechamento automatico, faturamento, dashboard.
-import { parceiros, cotacoes, convites, leads } from './db.js';
+import { createHash } from 'node:crypto';
+import { parceiros, cotacoes, convites, leads, dadosParaAssinatura } from './db.js';
 
 export const COMERCIAIS = ['Carlos', 'Everton', 'Tiago'];
 export const PERC_FIXO = 0.02; // 2% sobre o valor do frete vencedor
@@ -36,6 +37,18 @@ export function faturamentoDe(cotacao) {
 // Faturamento LIQUIDO = total - bonificacao paga ao parceiro.
 export function faturamentoLiquidoDe(cotacao) {
   return faturamentoDe(cotacao) - Number(cotacao.bonificacao || 0);
+}
+
+// Assinatura (hash) do estado atual dos dados. A tela consulta isto de tempos em tempos e
+// recarrega sozinha quando a assinatura muda (resposta de parceiro, prazo vencido, anexos etc.).
+export async function assinaturaDados() {
+  const { cots, convs } = await dadosParaAssinatura();
+  const agora = Date.now();
+  const estado = {
+    cots: cots.map((c) => ({ ...c, _vencida: !c.fechado_em && new Date(c.prazo_resposta).getTime() < agora })),
+    convs,
+  };
+  return createHash('md5').update(JSON.stringify(estado)).digest('hex');
 }
 
 // Lista o que ainda esta pendente de preenchimento/informacao numa cotacao (ja processada).

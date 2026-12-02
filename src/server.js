@@ -393,6 +393,13 @@ async function handler(req, res) {
       return redirect(res, '/usuarios?removido=1');
     }
 
+    // ---- Assinatura dos dados (atualizacao automatica das telas internas) ----
+    if (metodo === 'GET' && path === '/api/atualizacao') {
+      const sig = await negocio.assinaturaDados();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ sig }));
+    }
+
     // ---- Financeiro (interno: ADM + Comercial) ----
     if (metodo === 'GET' && path === '/financeiro') {
       const fin = await negocio.calcularFinanceiro();

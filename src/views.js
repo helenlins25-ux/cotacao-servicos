@@ -251,6 +251,40 @@ function layout(title, body, externo = false) {
     </div>
   </div>
   `}
+  ${(!externo && _usuarioAtual && /^\/(cotacoes(\/\d+)?|financeiro)?$/.test(caminho)) ? `<script>
+    // Atualizacao automatica: consulta a cada 8s se algo mudou (resposta de parceiro, veiculo, anexos...)
+    // e recarrega a tela. Se a pessoa estiver digitando, mostra um aviso em vez de recarregar.
+    (function () {
+      var base = null, aviso = null, ocupado = false;
+      function editando() {
+        var a = document.activeElement;
+        return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'button' && a.type !== 'submit';
+      }
+      function mostrarAviso() {
+        if (aviso) return;
+        aviso = document.createElement('div');
+        aviso.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;background:#111317;color:#f0d87a;border:1px solid #d4af37;border-radius:10px;padding:12px 16px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3)';
+        aviso.innerHTML = '🔄 Há novas informações. <a href="" style="color:#fff;font-weight:700;margin-left:8px">Atualizar agora</a>';
+        document.body.appendChild(aviso);
+      }
+      function checar() {
+        if (ocupado || document.hidden) return;
+        ocupado = true;
+        fetch('/api/atualizacao', { credentials: 'same-origin', cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) {
+            if (!j || !j.sig) return;
+            if (base === null) { base = j.sig; return; }
+            if (j.sig !== base) { if (editando()) mostrarAviso(); else location.reload(); }
+          })
+          .catch(function () {})
+          .then(function () { ocupado = false; });
+      }
+      checar();
+      setInterval(checar, 8000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) checar(); });
+    })();
+  </script>` : ''}
   <script>
     // registra o service worker (habilita "Instalar app" no celular)
     if ('serviceWorker' in navigator) {
