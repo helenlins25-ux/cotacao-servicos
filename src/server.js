@@ -406,7 +406,7 @@ async function handler(req, res) {
       const num = (v) => Number(v || 0).toFixed(2).replace('.', ',');
       // evita que o Excel interprete texto como formula (=, +, -, @)
       const txt = (v) => { let x = String(v ?? '').replace(/[\r\n]+/g, ' '); if (/^[=+\-@]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
-      const cab = ['Cotação', por === 'parceiro' ? 'Parceiro' : 'Cliente', por === 'parceiro' ? 'Cliente' : 'Parceiro', 'Origem', 'Destino', 'Valor do frete', 'Faturamento bruto', 'IR (10%)', 'Bonificação', 'Líquido', 'Situação'];
+      const cab = ['Cotação', por === 'parceiro' ? 'Parceiro' : 'Cliente', por === 'parceiro' ? 'Cliente' : 'Parceiro', 'Origem', 'Destino', 'Valor do frete', 'Faturamento bruto', 'IR (10%)', 'Profit do parceiro', 'Líquido', 'Situação'];
       const linhas = rel.itens
         .slice().sort((a, b) => (por === 'parceiro' ? a.parceiroNome : a.clienteNome).localeCompare(por === 'parceiro' ? b.parceiroNome : b.clienteNome, 'pt-BR') || a.id - b.id)
         .map((i) => [i.id, por === 'parceiro' ? i.parceiroNome : i.clienteNome, por === 'parceiro' ? i.clienteNome : i.parceiroNome,

@@ -314,7 +314,7 @@ export function paginaDashboard(d) {
     <div class="kpis">
       <div class="kpi roxo"><div class="n">${fmtMoeda(d.faturamentoTotal)}</div><div class="l">Faturamento total</div></div>
       <div class="kpi verd"><div class="n">${fmtMoeda(d.faturamentoLiquido)}</div><div class="l">Faturamento líquido</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(d.bonificacoesTotal || 0)}</div><div class="l">Bonificações pagas</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(d.bonificacoesTotal || 0)}</div><div class="l">Profit do parceiro (total)</div></div>
     </div>
     <br>
     <div class="row">
@@ -530,18 +530,18 @@ export function paginaDetalheCotacao(c, convites, info) {
       </div>
       <div class="row">
         <div><label>Taxa fixa (2%)</label>${fmtMoeda(fixo)}</div>
-        <div><label>Comissão variável</label>${fmtMoeda(c.comissao_variavel)}</div>
+        <div><label>Profit</label>${fmtMoeda(c.comissao_variavel)}</div>
         <div><label>Faturamento total</label><span class="big">${fmtMoeda(faturamento)}</span></div>
       </div>
       <div class="row">
-        <div><label>Bonificação ao parceiro</label>${fmtMoeda(c.bonificacao)}</div>
+        <div><label>Profit do parceiro</label>${fmtMoeda(c.bonificacao)}</div>
         <div><label>Faturamento líquido</label><span class="big" style="color:#166534">${fmtMoeda(faturamento - Number(c.bonificacao || 0))}</span></div>
         <div></div>
       </div>
       <form method="post" action="/cotacoes/${c.id}/comissao">
         <div class="row">
-          <div><label>Atualizar comissão variável (R$)</label><input name="comissao_variavel" type="number" step="0.01" min="0" value="${Number(c.comissao_variavel || 0)}"></div>
-          <div><label>Bonificação ao parceiro (R$)</label><input name="bonificacao" type="number" step="0.01" min="0" value="${Number(c.bonificacao || 0)}"></div>
+          <div><label>Atualizar profit (R$)</label><input name="comissao_variavel" type="number" step="0.01" min="0" value="${Number(c.comissao_variavel || 0)}"></div>
+          <div><label>Profit do parceiro (R$)</label><input name="bonificacao" type="number" step="0.01" min="0" value="${Number(c.bonificacao || 0)}"></div>
           <div style="flex:0"><br><button type="submit">Salvar</button></div>
         </div>
       </form>
@@ -625,7 +625,7 @@ export function paginaFinanceiro(fin, msg) {
       ? `${fmtMoeda(c.bonificacao)}<br>${c.bonifPaga
           ? `<span class="tag fechada">✅ Paga em ${fmtDataSimples(c.bonificacao_paga_em)}</span>`
           : '<span class="tag em_andamento">⏳ A pagar</span>'}`
-      : '<span class="muted">sem bonificação</span>';
+      : '<span class="muted">sem profit do parceiro</span>';
 
     const recebCel = c.recebido
       ? `<span class="tag fechada">✅ Recebido em ${fmtDataSimples(c.recebido_em)}</span>`
@@ -645,7 +645,7 @@ export function paginaFinanceiro(fin, msg) {
           </div>
           ${c.temBonif ? `
           <div>
-            <label style="margin:0 0 2px">Bonif. paga?</label>
+            <label style="margin:0 0 2px">Profit pago?</label>
             <select name="bonif_paga" style="padding:6px"><option value="nao" ${c.bonifPaga ? '' : 'selected'}>Não</option><option value="sim" ${c.bonifPaga ? 'selected' : ''}>Sim</option></select>
           </div>
           <div>
@@ -679,21 +679,21 @@ export function paginaFinanceiro(fin, msg) {
     <div class="kpis">
       <div class="kpi roxo"><div class="n">${fmtMoeda(totais.bruto)}</div><div class="l">Faturamento bruto</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.ir)}</div><div class="l">Imposto de renda (10% do bruto)</div></div>
-      <div class="kpi verd"><div class="n">${fmtMoeda(totais.liquidoAposIR)}</div><div class="l">Líquido (bruto − IR − bonificações)</div></div>
+      <div class="kpi verd"><div class="n">${fmtMoeda(totais.liquidoAposIR)}</div><div class="l">Líquido (bruto − IR − profit do parceiro)</div></div>
     </div>
     <br>
     <div class="kpis">
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.aReceber)}</div><div class="l">A receber</div></div>
       <div class="kpi verd"><div class="n">${fmtMoeda(totais.recebido)}</div><div class="l">Já recebido</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(totais.aPagar)}</div><div class="l">Bonificações a pagar</div></div>
-      <div class="kpi verd"><div class="n">${fmtMoeda(totais.pago)}</div><div class="l">Bonificações pagas</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(totais.aPagar)}</div><div class="l">Profits do parceiro a pagar</div></div>
+      <div class="kpi verd"><div class="n">${fmtMoeda(totais.pago)}</div><div class="l">Profits do parceiro pagos</div></div>
     </div>
     <br>
     <div class="card">
       <h2>Cotações fechadas</h2>
-      <p class="muted">Marque se já recebemos o faturamento do parceiro e se a bonificação já foi paga (a opção de bonificação só aparece quando há valor).</p>
+      <p class="muted">Marque se já recebemos o faturamento do parceiro e se o profit do parceiro já foi pago (essa opção só aparece quando há valor).</p>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>IR (10% do bruto)</th><th>Bonificação ao parceiro</th><th>Líquido</th><th>Controle</th></tr></thead>
+        <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>IR (10% do bruto)</th><th>Profit do parceiro</th><th>Líquido</th><th>Controle</th></tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
     </div>
@@ -726,7 +726,7 @@ export function paginaRelatorioFinanceiro(r) {
 
   return layout(`Relatório por ${rotulo}`, `
     <h1>📊 Relatório financeiro por ${rotulo}</h1>
-    <p class="muted">Apenas cotações fechadas. Bruto = 2% do frete + comissão. IR = 10% do bruto. Líquido = bruto − IR − bonificação. Cliente = empresa do lead de origem da cotação.</p>
+    <p class="muted">Apenas cotações fechadas. Bruto = 2% do frete + profit. IR = 10% do bruto. Líquido = bruto − IR − profit do parceiro. Cliente = empresa do lead de origem da cotação.</p>
     <div class="card">
       <form method="get" action="/financeiro/relatorio" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0">
         <div><label style="margin:0 0 2px">Agrupar por</label>
@@ -740,14 +740,14 @@ export function paginaRelatorioFinanceiro(r) {
     <br>
     <div class="card"><h2>Resumo por ${rotulo}</h2>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>${rotulo}</th><th>Cotações</th><th>Valor dos fretes</th><th>Bruto</th><th>IR (10%)</th><th>Bonificação</th><th>Líquido</th></tr></thead>
+        <thead><tr><th>${rotulo}</th><th>Cotações</th><th>Valor dos fretes</th><th>Bruto</th><th>IR (10%)</th><th>Profit do parceiro</th><th>Líquido</th></tr></thead>
         <tbody>${resumo}
         <tr><td><strong>TOTAL</strong></td><td><strong>${tot.qtd}</strong></td><td></td><td><strong>${fmtMoeda(tot.bruto)}</strong></td><td><strong>${fmtMoeda(tot.ir)}</strong></td><td><strong>${fmtMoeda(tot.bonificacao)}</strong></td><td><strong>${fmtMoeda(tot.liquidoAposIR)}</strong></td></tr></tbody>
       </table></div></div>
     <br>
     <div class="card"><h2>Detalhe das cotações</h2>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>${r.por === 'parceiro' ? 'Cliente' : 'Parceiro'}</th><th>Trajeto</th><th>Frete</th><th>Bruto</th><th>IR (10%)</th><th>Bonificação</th><th>Líquido</th><th>Situação</th></tr></thead>
+        <thead><tr><th>#</th><th>${r.por === 'parceiro' ? 'Cliente' : 'Parceiro'}</th><th>Trajeto</th><th>Frete</th><th>Bruto</th><th>IR (10%)</th><th>Profit do parceiro</th><th>Líquido</th><th>Situação</th></tr></thead>
         <tbody>${detalhe}</tbody>
       </table></div></div>
   `);
