@@ -105,6 +105,15 @@ function layout(title, body, externo = false) {
     .ok { background:#dcfce7; color:#166534; padding:14px; border-radius:8px; }
     .warn { background:#fef3c7; color:#92400e; padding:14px; border-radius:8px; }
     .big { font-size:20px; font-weight:700; }
+    .fin-abas { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:8px 16px; border-bottom:2px solid var(--borda); margin:4px 0 20px; }
+    .fin-abas .abas { display:flex; flex-wrap:wrap; gap:4px; }
+    .fin-aba { padding:10px 18px; font-weight:700; font-size:14px; color:var(--cinza); text-decoration:none; border-bottom:3px solid transparent; margin-bottom:-2px; }
+    .fin-aba:hover { color:var(--preto); }
+    .fin-aba.ativa { color:var(--preto); border-bottom-color:var(--ouro); }
+    .fin-acoes { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-bottom:8px; }
+    .fin-acoes .rot { font-size:12px; font-weight:600; color:var(--cinza); text-transform:uppercase; letter-spacing:.03em; }
+    .fin-acoes a { font-size:13px; font-weight:600; padding:6px 12px; border:1px solid var(--borda); border-radius:8px; background:#fff; color:#334155; text-decoration:none; }
+    .fin-acoes a:hover { border-color:var(--ouro); color:var(--preto); }
     .fech-topo { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; background:#faf8f2; border:1px solid var(--borda); border-radius:10px; padding:14px 16px; margin-bottom:16px; }
     .fech-topo strong { font-size:17px; }
     .fech-rot { display:block; font-size:11px; font-weight:600; color:var(--cinza); text-transform:uppercase; letter-spacing:.03em; margin-bottom:3px; }
@@ -705,9 +714,16 @@ const paraInputData = (d) => {
 function abasFinanceiro(ativa) {
   const ctx = contexto.getStore() || {};
   const ehAdm = ctx.usuario && ctx.usuario.perfil === 'adm';
-  const aba = (href, rot, id) =>
-    `<a href="${href}" class="btn" style="${ativa === id ? '' : 'background:#e2e8f0;color:#334155;border-color:#cbd5e1'}">${rot}</a>`;
-  return `<p style="display:flex;gap:8px;flex-wrap:wrap">${aba('/financeiro', '📥 Contas a receber (cotações)', 'receber')}${ehAdm ? aba('/financeiro/contas', '📤 Contas a pagar (empresa)', 'pagar') : ''}</p>`;
+  const aba = (href, rot, id) => `<a href="${href}" class="fin-aba ${ativa === id ? 'ativa' : ''}">${rot}</a>`;
+  const acoes = ativa === 'receber'
+    ? `<div class="fin-acoes"><span class="rot">Relatórios</span>
+         <a href="/financeiro/relatorio?por=cliente">📊 Por cliente</a>
+         <a href="/financeiro/relatorio?por=parceiro">📊 Por parceiro</a></div>`
+    : '';
+  return `<div class="fin-abas">
+    <div class="abas">${aba('/financeiro', '📥 Contas a receber', 'receber')}${ehAdm ? aba('/financeiro/contas', '📤 Contas a pagar', 'pagar') : ''}</div>
+    ${acoes}
+  </div>`;
 }
 
 export function paginaFinanceiro(fin, msg) {
@@ -766,10 +782,6 @@ export function paginaFinanceiro(fin, msg) {
     <h1>💳 Financeiro</h1>
     ${abasFinanceiro('receber')}
     ${msg ? `<div class="ok">${msg}</div><br>` : ''}
-    <p>
-      <a class="btn" href="/financeiro/relatorio?por=cliente">📊 Relatório por Cliente</a>
-      <a class="btn" href="/financeiro/relatorio?por=parceiro">📊 Relatório por Parceiro</a>
-    </p>
     <div class="kpis">
       <div class="kpi roxo"><div class="n">${fmtMoeda(totais.bruto)}</div><div class="l">Faturamento bruto</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.ir)}</div><div class="l">Imposto de renda (10% do bruto)</div></div>
