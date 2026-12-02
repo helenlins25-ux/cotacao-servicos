@@ -529,8 +529,8 @@ async function handler(req, res) {
       const fin = await negocio.calcularFinanceiro();
       const aberto = todas.filter((d) => !d.pagoDia);
       const resumo = {
-        // liquido antes do profit: bruto - IR (todas as cotacoes fechadas); o profit a pagar entra como subtracao no saldo
-        aReceber: fin.totais.bruto - fin.totais.ir,
+        // ja recebido (mesmo valor da aba Contas a receber); contas do mes e profit a pagar entram como subtracao no saldo
+        aReceber: fin.totais.recebido,
         liquidoBruto: fin.totais.bruto,
         liquidoIR: fin.totais.ir,
         profitParceiros: fin.totais.aPagar,
