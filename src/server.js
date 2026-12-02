@@ -497,12 +497,12 @@ async function handler(req, res) {
       const num = (v) => Number(v || 0).toFixed(2).replace('.', ',');
       // evita que o Excel interprete texto como formula (=, +, -, @)
       const txt = (v) => { let x = String(v ?? '').replace(/[\r\n]+/g, ' '); if (/^[=+\-@]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
-      const cab = ['Cotação', por === 'parceiro' ? 'Parceiro' : 'Cliente', por === 'parceiro' ? 'Cliente' : 'Parceiro', 'Origem', 'Destino', 'Valor do frete', 'Faturamento bruto', 'IR (10%)', 'Profit do parceiro', 'Líquido', 'Situação'];
+      const cab = ['Cotação', por === 'parceiro' ? 'Parceiro' : 'Cliente', por === 'parceiro' ? 'Cliente' : 'Parceiro', 'Origem', 'Destino', 'Valor do frete', 'Faturamento bruto', 'IR (10%)', 'Profit do parceiro', 'Outros custos', 'Descrição dos outros custos', 'Líquido', 'Situação'];
       const linhas = rel.itens
         .slice().sort((a, b) => (por === 'parceiro' ? a.parceiroNome : a.clienteNome).localeCompare(por === 'parceiro' ? b.parceiroNome : b.clienteNome, 'pt-BR') || a.id - b.id)
         .map((i) => [i.id, por === 'parceiro' ? i.parceiroNome : i.clienteNome, por === 'parceiro' ? i.clienteNome : i.parceiroNome,
-          i.origem, i.destino, num(i.valor_fechado), num(i.bruto), num(i.ir), num(i.bonificacao), num(i.liquidoAposIR), i.recebido ? 'Recebido' : 'A receber']
-          .map((v, k) => (k === 0 || (k >= 5 && k <= 9) ? String(v) : txt(v))).join(';'));
+          i.origem, i.destino, num(i.valor_fechado), num(i.bruto), num(i.ir), num(i.bonificacao), num(i.outrosCustos), i.outros_custos_desc || '', num(i.liquidoAposIR), i.recebido ? 'Recebido' : 'A receber']
+          .map((v, k) => (k === 0 || (k >= 5 && k <= 9) || k === 11 ? String(v) : txt(v))).join(';'));
       const csv = '\uFEFF' + [cab.map(txt).join(';'), ...linhas].join('\r\n');
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="relatorio-financeiro-${por}.csv"` });
       return res.end(csv);
@@ -521,7 +521,11 @@ async function handler(req, res) {
       // bonificacao so pode ser marcada como paga se existir valor de bonificacao
       const temBonif = Number(c.bonificacao || 0) > 0;
       const bonificacao_paga_em = (temBonif && body.bonif_paga === 'sim') ? (dataValida(body.bonif_paga_em) || hoje) : null;
-      await cotacoes.atualizarFinanceiro(c.id, { recebido_em, bonificacao_paga_em });
+      // outros custos (valor >= 0 + descricao curta)
+      const outros = Number(String(body.outros_custos || '0').replace(',', '.'));
+      const outros_custos = Number.isFinite(outros) && outros > 0 ? Math.round(outros * 100) / 100 : 0;
+      const outros_custos_desc = outros_custos > 0 ? String(body.outros_custos_desc || '').trim().slice(0, 200) : '';
+      await cotacoes.atualizarFinanceiro(c.id, { recebido_em, bonificacao_paga_em, outros_custos, outros_custos_desc });
       return redirect(res, '/financeiro?ok=1');
     }
 

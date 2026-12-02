@@ -137,7 +137,7 @@ export async function calcularFinanceiro() {
   // Cliente = empresa do lead de origem da cotacao (sem lead = avulsa)
   const nomeCliente = (id) => (id ? todosLeads.find((l) => l.id === id)?.empresa : null) || SEM_CLIENTE;
 
-  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, liquidoAposIR: 0 };
+  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, outrosCustos: 0, liquidoAposIR: 0 };
   const itens = lista.map((c) => {
     const bonificacao = Number(c.bonificacao || 0);
     const recebido = Boolean(c.recebido_em);
@@ -145,13 +145,14 @@ export async function calcularFinanceiro() {
     const bonifPaga = temBonif && Boolean(c.bonificacao_paga_em);
     const bruto = c.faturamento;
     const ir = bruto * PERC_IR;
-    const liquidoAposIR = bruto - ir - bonificacao;
+    const outrosCustos = Number(c.outros_custos || 0);
+    const liquidoAposIR = bruto - ir - bonificacao - outrosCustos;
     if (recebido) t.recebido += bruto; else t.aReceber += bruto;
     if (temBonif) { if (bonifPaga) t.pago += bonificacao; else t.aPagar += bonificacao; }
-    t.bruto += bruto; t.ir += ir; t.liquidoAposIR += liquidoAposIR;
+    t.bruto += bruto; t.ir += ir; t.outrosCustos += outrosCustos; t.liquidoAposIR += liquidoAposIR;
     return {
       ...c, parceiroNome: nomeParceiro(c.parceiro_vencedor), clienteNome: nomeCliente(c.lead_id),
-      bonificacao, recebido, temBonif, bonifPaga, bruto, ir, liquidoAposIR,
+      bonificacao, recebido, temBonif, bonifPaga, bruto, ir, outrosCustos, liquidoAposIR,
     };
   });
   return { itens, totais: t };
@@ -165,10 +166,10 @@ export async function relatorioFinanceiro(por, filtro) {
   const grupos = new Map();
   for (const i of selecionados) {
     const k = chave(i);
-    if (!grupos.has(k)) grupos.set(k, { nome: k, qtd: 0, valorFrete: 0, bruto: 0, ir: 0, bonificacao: 0, liquidoAposIR: 0, itens: [] });
+    if (!grupos.has(k)) grupos.set(k, { nome: k, qtd: 0, valorFrete: 0, bruto: 0, ir: 0, bonificacao: 0, outrosCustos: 0, liquidoAposIR: 0, itens: [] });
     const g = grupos.get(k);
     g.qtd++; g.valorFrete += Number(i.valor_fechado || 0); g.bruto += i.bruto; g.ir += i.ir;
-    g.bonificacao += i.bonificacao; g.liquidoAposIR += i.liquidoAposIR; g.itens.push(i);
+    g.bonificacao += i.bonificacao; g.outrosCustos += i.outrosCustos; g.liquidoAposIR += i.liquidoAposIR; g.itens.push(i);
   }
   const lista = [...grupos.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const nomes = [...new Set(itens.map(chave))].sort((a, b) => a.localeCompare(b, 'pt-BR'));

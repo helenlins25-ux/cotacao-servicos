@@ -61,6 +61,9 @@ export async function inicializarBanco() {
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS produto_quimico TEXT`);
   // Lembrete enviado ao parceiro vencedor no dia da coleta (evita duplicar)
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS lembrete_coleta_em TIMESTAMPTZ`);
+  // Outros custos da operacao (aba Financeiro): valor + descricao, descontados do liquido
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS outros_custos NUMERIC DEFAULT 0`);
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS outros_custos_desc TEXT`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS cnh_url TEXT`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS mopp_url TEXT`);
   // Controle financeiro: data em que recebemos do parceiro / pagamos a bonificacao (vazio = pendente)
@@ -213,10 +216,10 @@ export const cotacoes = {
     (await query('UPDATE cotacoes SET comissao_variavel = $2, bonificacao = $3 WHERE id = $1 RETURNING *',
       [Number(id), comissao || 0, bonificacao || 0])).rows[0],
   // Atualiza o controle financeiro. Datas em "YYYY-MM-DD" ou null (= pendente).
-  atualizarFinanceiro: async (id, { recebido_em, bonificacao_paga_em }) =>
+  atualizarFinanceiro: async (id, { recebido_em, bonificacao_paga_em, outros_custos, outros_custos_desc }) =>
     (await query(
-      'UPDATE cotacoes SET recebido_em = $2, bonificacao_paga_em = $3 WHERE id = $1 RETURNING *',
-      [Number(id), recebido_em || null, bonificacao_paga_em || null]
+      'UPDATE cotacoes SET recebido_em = $2, bonificacao_paga_em = $3, outros_custos = $4, outros_custos_desc = $5 WHERE id = $1 RETURNING *',
+      [Number(id), recebido_em || null, bonificacao_paga_em || null, outros_custos || 0, outros_custos_desc || null]
     )).rows[0],
   marcarNotificado: async (id) =>
     (await query('UPDATE cotacoes SET resultado_notificado_em = now() WHERE id = $1 RETURNING *', [Number(id)])).rows[0],
@@ -260,7 +263,7 @@ export async function dadosParaAssinatura() {
   const cots = (await query(
     `SELECT id, prazo_resposta, fechado_em, valor_fechado, comissao_variavel, bonificacao, lead_id, produto_quimico,
             veiculo_placa, veiculo_preenchido_em, coletado, entregue, comprovante_url, cnh_url, mopp_url,
-            recebido_em, bonificacao_paga_em, resultado_notificado_em
+            recebido_em, bonificacao_paga_em, resultado_notificado_em, outros_custos, outros_custos_desc
      FROM cotacoes ORDER BY id`)).rows;
   const convs = (await query('SELECT id, cotacao_id, respondido_em, valor_cotado FROM convites ORDER BY id')).rows;
   return { cots, convs };
