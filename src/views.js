@@ -1284,25 +1284,24 @@ export function paginaVeiculo(c, info) {
   // 3) Bloco: documentos do motorista (so para produto quimico): CNH + curso MOPP
   let blocoDocs = '';
   if (jaTemVeiculo && c.produto_quimico === 'sim') {
-    const docForm = (tipo, titulo, url) => `
+    const campoDoc = (tipo, titulo, url) => `
       <div>
         <label>${titulo} ${url ? '✅' : '<span class="muted">(pendente)</span>'}</label>
-        ${url ? `<p class="muted" style="margin:0 0 6px">Já enviado: <a href="${esc(url)}" target="_blank">ver arquivo</a>. Para trocar, envie outro.</p>` : ''}
-        ${info.anexoAtivo ? `
-        <form method="post" action="/veiculo/${info.token}/documentos" enctype="multipart/form-data" style="margin:0">
-          <input type="hidden" name="tipo" value="${tipo}">
-          <input type="file" name="arquivo" accept="image/*,application/pdf" required>
-          <br><br><button type="submit">${url ? 'Substituir' : 'Enviar'} ${titulo}</button>
-        </form>` : '<p class="muted">⚠ O envio de anexos ainda não está disponível.</p>'}
+        ${url ? `<p class="muted" style="margin:0 0 6px">Já enviado: <a href="${esc(url)}" target="_blank">ver arquivo</a>. Para trocar, selecione outro.</p>` : ''}
+        <input type="file" name="${tipo}" accept="image/*,application/pdf">
       </div>`;
     blocoDocs = `
     <div class="card">
       <h2>Documentos do motorista (produto químico)</h2>
       <p class="muted">Por ser carga de produto químico, anexe a CNH do motorista e o certificado do curso MOPP. Aceitamos foto ou PDF (até 8 MB cada).</p>
-      <div class="row">
-        ${docForm('cnh', 'CNH do motorista', c.cnh_url)}
-        ${docForm('mopp', 'Curso MOPP', c.mopp_url)}
-      </div>
+      ${info.anexoAtivo ? `
+      <form method="post" action="/veiculo/${info.token}/documentos" enctype="multipart/form-data" style="margin:0">
+        <div class="row">
+          ${campoDoc('cnh', 'CNH do motorista', c.cnh_url)}
+          ${campoDoc('mopp', 'Curso MOPP', c.mopp_url)}
+        </div>
+        <br><button type="submit">Enviar documentos</button>
+      </form>` : '<p class="muted">⚠ O envio de anexos ainda não está disponível.</p>'}
     </div>`;
   }
 

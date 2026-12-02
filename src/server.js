@@ -773,7 +773,7 @@ async function handler(req, res) {
       const p = await parceiros.obter(convite.parceiro_id);
       let aviso = null;
       if (url.searchParams.get('veiculo_ok')) aviso = '✅ Dados do veículo registrados! Agora você pode atualizar o andamento da viagem abaixo.';
-      else if (url.searchParams.get('doc_ok')) aviso = '✅ Documento enviado com sucesso. Obrigado!';
+      else if (url.searchParams.get('doc_ok')) aviso = '✅ Documentos enviados com sucesso. Obrigado!';
       else if (url.searchParams.get('andamento_ok')) aviso = '✅ Andamento da viagem atualizado. Obrigado!';
       return html(res, views.paginaVeiculo(c, { nome: p?.nome || '', token: convite.token, aviso, anexoAtivo: storage.storageConfigurado() }));
     }
@@ -878,33 +878,38 @@ async function handler(req, res) {
         return html(res, views.paginaSimples('Indisponível', 'Esta cotação não está disponível.', true), 403);
       }
       const voltar = ' <a href="/veiculo/' + convite.token + '">Voltar</a>';
-      let campos = {}, arquivo = null;
+      let arquivos = {};
       try {
-        const parsed = await lerMultipart(req);
-        campos = parsed.campos; arquivo = parsed.arquivo;
+        const parsed = await lerMultipart(req, 17); // ate 2 documentos de 8 MB
+        arquivos = parsed.arquivos;
       } catch (e) {
         return html(res, views.paginaSimples('Erro', 'Falha no envio: ' + e.message + voltar, true), 400);
       }
-      const tipoDoc = campos.tipo === 'mopp' ? 'mopp' : (campos.tipo === 'cnh' ? 'cnh' : null);
-      if (!tipoDoc) return html(res, views.paginaSimples('Erro', 'Documento inválido.' + voltar, true), 400);
-      if (!arquivo) return html(res, views.paginaSimples('Erro', 'Selecione o arquivo para enviar.' + voltar, true), 400);
+      const docs = ['cnh', 'mopp'].filter((t) => arquivos[t]);
+      if (docs.length === 0) return html(res, views.paginaSimples('Erro', 'Selecione ao menos um arquivo para enviar.' + voltar, true), 400);
       if (!storage.storageConfigurado()) {
         return html(res, views.paginaSimples('Anexo indisponível', 'O envio de anexos ainda não está configurado.' + voltar, true), 400);
       }
-      const ext = storage.extDeTipo(arquivo.contentType);
-      if (ext === 'bin') {
-        return html(res, views.paginaSimples('Arquivo não aceito', 'Envie uma foto (JPG, PNG, WEBP) ou um PDF.' + voltar, true), 400);
+      for (const t of docs) {
+        if (storage.extDeTipo(arquivos[t].contentType) === 'bin') {
+          return html(res, views.paginaSimples('Arquivo não aceito', 'Envie foto (JPG, PNG, WEBP) ou PDF.' + voltar, true), 400);
+        }
+        if (arquivos[t].buffer.length > 8 * 1024 * 1024) {
+          return html(res, views.paginaSimples('Arquivo muito grande', 'Cada arquivo pode ter no máximo 8 MB.' + voltar, true), 400);
+        }
       }
       try {
-        // nome aleatorio: o bucket e publico e o documento e pessoal (link nao pode ser adivinhado)
-        const nome = `cotacao-${c.id}/${tipoDoc}-${randomBytes(12).toString('hex')}.${ext}`;
-        const urlDoc = await storage.enviarArquivo(nome, arquivo.buffer, arquivo.contentType);
-        await cotacoes.salvarDocumento(c.id, tipoDoc, urlDoc);
+        for (const t of docs) {
+          // nome aleatorio: o bucket e publico e o documento e pessoal (link nao pode ser adivinhado)
+          const nome = `cotacao-${c.id}/${t}-${randomBytes(12).toString('hex')}.${storage.extDeTipo(arquivos[t].contentType)}`;
+          const urlDoc = await storage.enviarArquivo(nome, arquivos[t].buffer, arquivos[t].contentType);
+          await cotacoes.salvarDocumento(c.id, t, urlDoc);
+        }
       } catch (e) {
         console.error('[STORAGE] Falha no upload do documento:', e.message);
         return html(res, views.paginaSimples('Erro no anexo', 'Não foi possível enviar o anexo: ' + e.message + voltar, true), 500);
       }
-      return redirect(res, `/veiculo/${convite.token}?doc_ok=${tipoDoc}`);
+      return redirect(res, `/veiculo/${convite.token}?doc_ok=1`);
     }
 
     // ---- Pagina de resposta do parceiro (GET) ----
