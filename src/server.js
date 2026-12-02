@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inicializarBanco, parceiros, cotacoes, convites, usuarios, leads, leadContatos, despesas, solicitacoes } from './db.js';
+import { inicializarBanco, parceiros, cotacoes, convites, usuarios, leads, leadContatos, despesas, solicitacoes, contagemTabelas, exportarTudo, limparDados } from './db.js';
 import * as leadsMod from './leads.js';
 import { enviarEmail, mailMode } from './mailer.js';
 import * as negocio from './negocio.js';
@@ -543,7 +543,7 @@ async function handler(req, res) {
       return redirect(res, '/login');
     }
     // So ADM acessa a area de usuarios.
-    if (path.startsWith('/usuarios') && sessao && sessao.perfil !== 'adm') {
+    if ((path.startsWith('/usuarios') || path.startsWith('/admin')) && sessao && sessao.perfil !== 'adm') {
       return html(res, views.paginaSimples('Acesso negado', 'Apenas administradores podem gerenciar usuários. <a href="/">Voltar</a>'), 403);
     }
     // Contas a pagar da empresa: so ADM.
@@ -557,6 +557,32 @@ async function handler(req, res) {
 
     // Quem usa o sistema tambem dispara as tarefas (no maximo a cada 5 min, sem travar a tela).
     if (sessao && Date.now() - tarefasUltima > 5 * 60 * 1000) executarTarefas(req).catch(() => {});
+
+    // ---- Administracao dos dados (so ADM): backup e limpeza dos dados de teste ----
+    if (metodo === 'GET' && path === '/admin/dados') {
+      return html(res, views.paginaAdminDados(await contagemTabelas(), { erro: null, ok: url.searchParams.get('ok') }));
+    }
+    if (metodo === 'GET' && path === '/admin/backup.json') {
+      const dados = await exportarTudo();
+      const nome = `backup-stractton-${agoraBrasilia().toISOString().slice(0, 10)}.json`;
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="${nome}"`, 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ gerado_em: new Date().toISOString(), ...dados }, null, 2));
+    }
+    if (metodo === 'POST' && path === '/admin/dados/limpar') {
+      const b = await lerBody(req);
+      const op = { cotacoes: b.cotacoes === 'sim', leads: b.leads === 'sim', despesas: b.despesas === 'sim', parceiros: b.parceiros === 'sim' };
+      const falha = (erro) => views.paginaAdminDados(contagemAtual, { erro, ok: null });
+      const contagemAtual = await contagemTabelas();
+      if (!op.cotacoes && !op.leads && !op.despesas && !op.parceiros) return html(res, falha('Marque pelo menos um grupo de dados para limpar.'), 400);
+      if (op.parceiros && !op.cotacoes) return html(res, falha('Os parceiros só podem ser apagados junto com as cotações (as cotações dependem deles).'), 400);
+      if (String(b.confirmacao || '').trim() !== 'LIMPAR') return html(res, falha('Para confirmar, digite exatamente LIMPAR (em maiúsculas).'), 400);
+      if (!auth.verificarSenha(String(b.senha || ''), (await usuarios.porEmail(sessao.email))?.senha_hash || '')) {
+        return html(res, falha('Senha incorreta. Nada foi apagado.'), 403);
+      }
+      const apagadas = await limparDados(op);
+      console.log(`[ADMIN] ${sessao.email} limpou os dados: ${apagadas.join(', ')}`);
+      return redirect(res, '/admin/dados?ok=1');
+    }
 
     // ---- Gestao de usuarios (so ADM) ----
     if (metodo === 'GET' && path === '/usuarios') {

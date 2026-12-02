@@ -43,6 +43,7 @@ function layout(title, body, externo = false) {
   const rodapeLateral = `
         ${_usuarioAtual ? `<div class="usuario">👤 ${esc(_usuarioAtual.nome)}<br><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div>` : ''}
         ${ehAdm ? item('/usuarios', '👥', 'Usuários', /^\/usuarios/) : ''}
+        ${ehAdm ? item('/admin/dados', '🧹', 'Limpar dados', /^\/admin/) : ''}
         ${_usuarioAtual ? '<a href="/logout"><span class="ico">🚪</span>Sair</a>' : ''}`;
 
   return `<!DOCTYPE html>
@@ -1257,6 +1258,43 @@ export function paginaSolicitacaoDetalhe(s, { lead, cotacao, aviso }) {
         ${s.status === 'descartada' ? acao('nova', '↩ Reabrir', claro) : ''}
         ${lead ? `<a class="btn" style="background:#475569" href="/leads/${lead.id}">🎯 Ver lead</a>` : ''}
       </div>
+    </div>
+  `);
+}
+
+
+// ---------------- ADMIN: BACKUP E LIMPEZA DE DADOS (so ADM) ----------------
+export function paginaAdminDados(c, { erro, ok }) {
+  const linha = (id, nome, desc, qtd, marcado = true) => `
+    <label class="check" style="display:block;margin:10px 0;padding:10px 12px;border:1px solid var(--borda);border-radius:10px">
+      <input type="checkbox" name="${id}" value="sim" ${marcado ? 'checked' : ''}> <strong>${nome}</strong> <span class="tag aberta">${qtd}</span>
+      <div class="muted" style="margin-left:24px">${desc}</div>
+    </label>`;
+  return layout('Limpar dados', `
+    <h1>🧹 Limpar dados de teste</h1>
+    ${ok ? '<div class="ok">✅ Dados apagados. O sistema está pronto para começar a usar.</div><br>' : ''}
+    ${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
+    <div class="card">
+      <h2 style="margin-top:0">1. Faça um backup antes</h2>
+      <p class="muted">Apagar não tem volta. Baixe uma cópia de tudo (sem as senhas dos usuários) e guarde o arquivo.</p>
+      <a class="btn" href="/admin/backup.json">⬇ Baixar backup (JSON)</a>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">2. Escolha o que apagar</h2>
+      <form method="post" action="/admin/dados/limpar" onsubmit="return confirm('Tem certeza? Os dados marcados serão apagados DEFINITIVAMENTE.');">
+        ${linha('cotacoes', 'Cotações e solicitações de clientes', 'Cotações, respostas dos parceiros, dados de veículo/motorista, anexos registrados, financeiro a receber e profit dos parceiros, e as solicitações recebidas pelo link.', c.cotacoes + ' cotações · ' + c.solicitacoes + ' solicitações')}
+        ${linha('leads', 'Leads e histórico de contatos', 'Todos os leads, com o histórico de contatos.', c.leads + ' leads · ' + c.lead_contatos + ' contatos')}
+        ${linha('despesas', 'Contas a pagar da empresa', 'Todas as contas lançadas em Financeiro > Contas a pagar.', c.despesas + ' contas')}
+        ${linha('parceiros', 'Parceiros cadastrados', 'Só pode ser apagado junto com as cotações. Deixe desmarcado se os parceiros cadastrados são reais.', c.parceiros + ' parceiros', false)}
+        <p class="muted">👥 Os <strong>usuários e senhas</strong> (${c.usuarios}) <strong>nunca</strong> são apagados.</p>
+        <h2>3. Confirme</h2>
+        <div class="row">
+          <div><label>Digite <strong>LIMPAR</strong></label><input name="confirmacao" autocomplete="off" placeholder="LIMPAR"></div>
+          <div><label>Sua senha</label><input name="senha" type="password" autocomplete="current-password" placeholder="••••••••"></div>
+        </div>
+        <br><button type="submit" style="background:#b91c1c;color:#fff;border-color:#7f1d1d">🗑 Apagar dados selecionados</button>
+      </form>
+      <p class="muted" style="margin-bottom:0">Arquivos enviados (comprovantes, CNH e MOPP) ficam guardados no Supabase Storage e não são apagados aqui. Se quiser, exclua-os no painel do Supabase.</p>
     </div>
   `);
 }

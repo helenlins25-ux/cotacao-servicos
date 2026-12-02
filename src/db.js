@@ -1,6 +1,6 @@
 // Camada de dados. Usa o adaptador (Postgres em producao, SQLite nos testes).
 // Todas as funcoes sao assincronas e retornam Promises.
-import { query } from './database-adapter.js';
+import { query, usandoPostgres } from './database-adapter.js';
 
 // ---------- Criacao das tabelas (idempotente) ----------
 export async function inicializarBanco() {
@@ -162,6 +162,40 @@ export async function inicializarBanco() {
       criado_em        TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+}
+
+// ---------- Administracao: contagem, backup e limpeza dos dados ----------
+const TABELAS_DADOS = ['cotacoes', 'convites', 'solicitacoes', 'leads', 'lead_contatos', 'despesas', 'parceiros', 'usuarios'];
+export async function contagemTabelas() {
+  const out = {};
+  for (const t of TABELAS_DADOS) out[t] = Number((await query(`SELECT COUNT(*)::int AS n FROM ${t}`)).rows[0].n);
+  return out;
+}
+// Copia de seguranca de tudo (sem as senhas dos usuarios)
+export async function exportarTudo() {
+  const dados = {};
+  for (const t of TABELAS_DADOS) {
+    dados[t] = (await query(t === 'usuarios' ? 'SELECT id, nome, email, perfil, criado_em FROM usuarios ORDER BY id' : `SELECT * FROM ${t} ORDER BY id`)).rows;
+  }
+  return dados;
+}
+// Apaga os dados de teste. Usuarios NUNCA sao apagados.
+// opcoes: { cotacoes, leads, despesas, parceiros } (booleanos). Parceiros so podem ser apagados junto com as cotacoes.
+export async function limparDados(opcoes) {
+  const tabelas = [];
+  if (opcoes.cotacoes) tabelas.push('solicitacoes', 'convites', 'cotacoes');
+  if (opcoes.leads) tabelas.push('lead_contatos', 'leads');
+  if (opcoes.despesas) tabelas.push('despesas');
+  if (opcoes.parceiros) tabelas.push('parceiros');
+  for (const t of tabelas) await query(`DELETE FROM ${t}`);
+  // reinicia a numeracao (#1, #2...) das tabelas esvaziadas
+  for (const t of tabelas) {
+    try {
+      if (usandoPostgres) await query(`ALTER SEQUENCE IF EXISTS ${t}_id_seq RESTART WITH 1`);
+      else await query('DELETE FROM sqlite_sequence WHERE name = $1', [t]);
+    } catch (e) { console.error(`[ADMIN] Nao foi possivel reiniciar a numeracao de ${t}:`, e.message); }
+  }
+  return tabelas;
 }
 
 // ---------- Solicitacoes de cotacao (link publico do cliente) ----------
