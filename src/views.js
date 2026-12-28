@@ -1185,20 +1185,19 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, pro
       <td>${acao}${excluir}</td></tr>`;
   };
 
-  // Agrupa parcelas "Nome (i/n)" da mesma conta (mesmo nome, total de parcelas e categoria)
+  // Agrupa as contas pelo NOME (e categoria): parcelas "Nome (i/n)" e lancamentos mensais com o mesmo nome.
+  // Grupos e contas avulsas ficam em ordem alfabetica; dentro do grupo, por vencimento.
+  const semParcela = (txt) => String(txt).replace(/ \(\d+\/\d+\)$/, '').replace(/\s+/g, ' ').trim();
+  const chaveNome = (d) => semParcela(d.descricao).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '|' + String(d.categoria || '').toLowerCase();
   const grupos = new Map();
-  const ordem = [];
   for (const d of lista) {
-    const m = String(d.descricao).match(/^(.*) \((\d+)\/(\d+)\)$/);
-    if (!m) { ordem.push({ unica: d }); continue; }
-    const chave = `${m[1]}|${m[3]}|${d.categoria || ''}`;
-    if (!grupos.has(chave)) { const g = { chave, nome: m[1], total: Number(m[3]), categoria: d.categoria, itens: [] }; grupos.set(chave, g); ordem.push({ grupo: g }); }
-    grupos.get(chave).itens.push(d);
+    const k = chaveNome(d);
+    if (!grupos.has(k)) grupos.set(k, { chave: k, nome: semParcela(d.descricao), categoria: d.categoria, itens: [] });
+    grupos.get(k).itens.push(d);
   }
-  // grupo com uma unica parcela listada (ex.: filtro) aparece como linha comum
-  for (let i = 0; i < ordem.length; i++) {
-    if (ordem[i].grupo && ordem[i].grupo.itens.length === 1) ordem[i] = { unica: ordem[i].grupo.itens[0] };
-  }
+  const ordem = [...grupos.values()]
+    .map((g) => g.itens.length === 1 ? { nome: g.nome, unica: g.itens[0] } : { nome: g.nome, grupo: g })
+    .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { sensitivity: 'base' }));
   const cabecalhoGrupo = (g) => {
     const itens = g.itens;
     const pagas = itens.filter((d) => d.pagoDia).length;
@@ -1206,14 +1205,19 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, pro
     const venc = abertas.filter((d) => d.venc < hoje).length;
     const proxima = abertas[0];
     const soma = itens.reduce((s, d) => s + Number(d.valor), 0);
+    const parcelado = itens.every((d) => /\(\d+\/\d+\)$/.test(String(d.descricao)));
+    const totalParcelas = parcelado ? Number((String(itens[0].descricao).match(/\/(\d+)\)$/) || [])[1]) || itens.length : 0;
+    const detalhe = parcelado
+      ? `${itens.length} parcela(s) listada(s) de ${totalParcelas}`
+      : `${itens.length} lançamento(s)`;
     const situ = abertas.length === 0
       ? '<span class="tag fechada">✅ Todas pagas</span>'
       : venc > 0 ? `<span class="tag" style="background:#fee2e2;color:#991b1b">⚠ ${venc} vencida(s)</span>`
       : `<span class="tag em_andamento">⏳ ${abertas.length} a pagar</span>`;
     return `<tr class="grupo-cab" data-g="${esc(g.chave)}" data-k="${esc(g.chave)}" style="background:#faf8f2;cursor:pointer" onclick="alternarGrupo(this.dataset.k)">
-      <td>${proxima ? fmtDataSimples(proxima.venc) : '—'}<br><span class="muted">${proxima ? 'próxima parcela' : ''}</span></td>
-      <td><strong><span class="seta">▶</span> ${esc(g.nome)}</strong><br><span class="muted">${itens.length} parcela(s) listada(s) de ${g.total} · ${pagas} paga(s) · ${esc(g.categoria) || 'Sem categoria'}</span></td>
-      <td>${proxima ? fmtMoeda(proxima.valor) : fmtMoeda(itens[0].valor)}<br><span class="muted">total ${fmtMoeda(soma)}</span></td>
+      <td>${proxima ? fmtDataSimples(proxima.venc) : '—'}<br><span class="muted">${proxima ? 'próximo vencimento' : ''}</span></td>
+      <td><strong><span class="seta">▶</span> ${esc(g.nome)}</strong><br><span class="muted">${detalhe} · ${pagas} paga(s) · ${esc(g.categoria) || 'Sem categoria'}</span></td>
+      <td>${proxima ? fmtMoeda(proxima.valor) : fmtMoeda(itens[itens.length - 1].valor)}<br><span class="muted">total ${fmtMoeda(soma)}</span></td>
       <td>${situ}</td>
       <td><button type="button" class="rot" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1" onclick="event.stopPropagation();alternarGrupo(this.closest('tr').dataset.k)">Expandir</button></td></tr>`;
   };
@@ -1280,8 +1284,8 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, pro
         <button type="submit" style="padding:7px 14px;font-size:13px">Filtrar</button>
         <a class="btn btn-sec" href="/financeiro/contas">Limpar</a>
       </form>
-      ${temGrupos ? `<p style="margin:0 0 10px"><button type="button" onclick="todosGrupos(true)" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1">▼ Expandir todas as parcelas</button>
-        <button type="button" onclick="todosGrupos(false)" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1">▶ Recolher todas as parcelas</button></p>` : ''}
+      ${temGrupos ? `<p style="margin:0 0 10px"><button type="button" onclick="todosGrupos(true)" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1">▼ Expandir todas as contas</button>
+        <button type="button" onclick="todosGrupos(false)" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1">▶ Recolher todas as contas</button></p>` : ''}
       <div class="tabela-wrap"><table>
         <thead><tr><th>Vencimento</th><th>Conta</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
         <tbody>${linhas}
