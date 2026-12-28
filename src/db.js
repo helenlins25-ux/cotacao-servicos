@@ -500,6 +500,7 @@ export const convites = {
       [cotacao_id, parceiro_id, token])).rows[0],
   porToken: async (token) => (await query('SELECT * FROM convites WHERE token = $1', [token])).rows[0],
   porId: async (id) => (await query('SELECT * FROM convites WHERE id = $1', [Number(id)])).rows[0],
+  todos: async () => (await query('SELECT * FROM convites ORDER BY id')).rows,
   porCotacao: async (cotacaoId) =>
     (await query('SELECT * FROM convites WHERE cotacao_id = $1', [Number(cotacaoId)])).rows,
   excluir: async (id) => { await query('DELETE FROM convites WHERE id = $1', [Number(id)]); },

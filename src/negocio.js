@@ -85,12 +85,12 @@ export function pendenciasDe(c) {
 
 // Fecha automaticamente a cotacao pelo MENOR valor, se o prazo venceu e ainda
 // nao foi fechada. Retorna a cotacao (possivelmente atualizada).
-export async function fecharSeVencido(cotacao) {
+export async function fecharSeVencido(cotacao, convitesJaCarregados) {
   if (cotacao.registro_historico === 'sim' && cotacao.situacao_historica === 'cancelada') return cotacao;
   if (cotacao.fechado_em) return cotacao;          // ja fechada
   if (!expirada(cotacao)) return cotacao;          // ainda no prazo
 
-  const convs = await convites.porCotacao(cotacao.id);
+  const convs = convitesJaCarregados || await convites.porCotacao(cotacao.id);
   const respostas = convs
     .filter((v) => v.respondido_em && v.valor_cotado != null)
     .sort((a, b) => Number(a.valor_cotado) - Number(b.valor_cotado));
@@ -108,9 +108,10 @@ export async function fecharSeVencido(cotacao) {
 // Processa todas as cotacoes vencidas (fecha as que precisam) e retorna a lista
 // com status e faturamento calculados. Usado na home e no dashboard.
 // Fecha (se vencida) e calcula status/respostas/faturamento de UMA cotacao.
-export async function processarCotacao(c) {
-  c = await fecharSeVencido(c);
-  const convs = await convites.porCotacao(c.id);
+// convitesJaCarregados (opcional): evita uma consulta por cotacao quando a lista toda ja foi buscada.
+export async function processarCotacao(c, convitesJaCarregados) {
+  const convs = convitesJaCarregados || await convites.porCotacao(c.id);
+  c = await fecharSeVencido(c, convs);
   return {
     ...c,
     _convites: convs,
@@ -121,18 +122,32 @@ export async function processarCotacao(c) {
   };
 }
 
+// Agrupa os convites por cotacao
+function agruparConvites(todos) {
+  const mapa = new Map();
+  for (const v of todos) {
+    const k = Number(v.cotacao_id);
+    if (!mapa.has(k)) mapa.set(k, []);
+    mapa.get(k).push(v);
+  }
+  return mapa;
+}
+
+// 2 consultas no total (cotacoes + convites), independente da quantidade de cotacoes.
 export async function carregarCotacoesProcessadas() {
-  const lista = await cotacoes.listar();
+  const [lista, todosConvites] = await Promise.all([cotacoes.listar(), convites.todos()]);
+  const porCotacao = agruparConvites(todosConvites);
   const resultado = [];
-  for (const c of lista) resultado.push(await processarCotacao(c));
+  for (const c of lista) resultado.push(await processarCotacao(c, porCotacao.get(Number(c.id)) || []));
   return resultado;
 }
 
 // Cotacoes vinculadas a um lead (ja processadas).
 export async function cotacoesDoLead(leadId) {
   const lista = await cotacoes.porLead(leadId);
+  const porCotacao = agruparConvites(await convites.todos());
   const resultado = [];
-  for (const c of lista) resultado.push(await processarCotacao(c));
+  for (const c of lista) resultado.push(await processarCotacao(c, porCotacao.get(Number(c.id)) || []));
   return resultado;
 }
 
