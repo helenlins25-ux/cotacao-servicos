@@ -633,7 +633,7 @@ export function paginaDetalheCotacao(c, convites, info) {
       <h2>💰 Fechamento (interno)</h2>
       <div class="fech-topo">
         <div><span class="fech-rot">🏆 Vencedor (menor valor)</span><strong>${esc(vencedorNome) || '—'}</strong></div>
-        <div><span class="fech-rot">Valor do frete fechado</span><strong>${fmtMoeda(c.valor_fechado)}</strong></div>
+        <div><span class="fech-rot">${c.registro_historico === 'sim' && c.valor_frete_sem_profit_historico != null ? 'Frete sem Profit (base)' : 'Valor do frete fechado'}</span><strong>${fmtMoeda(c.valor_fechado)}</strong></div>
       </div>
       <div class="fech-grid">
         <div class="fech-item"><span class="fech-rot">Taxa (${rotuloPerc}%)</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
@@ -668,6 +668,13 @@ export function paginaDetalheCotacao(c, convites, info) {
     <div class="card">
       <h2>📚 Operação histórica</h2>
       <p class="muted">Este registro veio da planilha de 2026. Dados de veículo, coleta, entrega e comprovantes não foram solicitados novamente ao parceiro.</p>
+      ${c.valor_frete_cliente_historico != null ? `
+      <div class="row">
+        <div><label>Valor Frete</label>${fmtMoeda(c.valor_frete_cliente_historico)}</div>
+        <div><label>Frete sem Profit</label>${fmtMoeda(c.valor_frete_sem_profit_historico)}</div>
+        <div><label>Frete após ${rotuloPerc}%</label>${fmtMoeda(c.valor_frete_apos_percentual_historico)}</div>
+        <div><label>Profit total</label>${fmtMoeda(c.profit_total_historico)}</div>
+      </div>` : ''}
     </div>` : `<div class="card">
       <h2>🚚 Dados do veículo da viagem</h2>
       ${c.veiculo_preenchido_em ? `
@@ -1300,12 +1307,15 @@ export function paginaSolicitacaoDetalhe(s, { lead, cotacao, aviso }) {
 // ---------------- ADMIN: IMPORTACAO DO HISTORICO (so ADM) ----------------
 export function paginaImportarHistorico({ previa = null, token = '', erro = null, resultado = null, mapeamento = [] } = {}) {
   const resumo = previa?.resumo;
+  const moedaOuTraco = (v) => v == null ? '<span class="muted">—</span>' : fmtMoeda(v);
   const linhas = (previa?.registros || []).slice(0, 60).map((r) => `
     <tr>
       <td>${r.linha}</td><td>${fmtDataSimples(r.data)}</td><td><strong>${esc(r.cliente)}</strong><br><span class="muted">${esc(r.comercial)}</span></td>
-      <td>${esc(r.parceiro)}</td><td>${esc(r.origem)} → ${esc(r.destino)}</td><td>${fmtMoeda(r.valorFrete)}</td>
+      <td>${esc(r.parceiro)}</td><td>${esc(r.origem)} → ${esc(r.destino)}</td>
+      <td>${moedaOuTraco(r.valorFreteCliente ?? r.valorFrete)}</td><td>${moedaOuTraco(r.valorFrete)}</td>
       <td>${(Number(r.percentual) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%</td>
-      <td>${fmtMoeda(r.profitParceiro)}</td><td>${r.cancelada ? '<span class="tag cancelada">Cancelada</span>' : r.recebido ? '<span class="tag fechada">Pago</span>' : '<span class="tag em_andamento">A receber</span>'}</td>
+      <td>${fmtMoeda(r.profitStractton)}</td><td>${fmtMoeda(r.profitParceiro)}</td>
+      <td>${r.cancelada ? '<span class="tag cancelada">Cancelada</span>' : r.recebido ? '<span class="tag fechada">Pago</span>' : '<span class="tag em_andamento">A receber</span>'}</td>
     </tr>`).join('');
   const erros = (previa?.erros || []).slice(0, 100).map((e) => `<li><strong>Linha ${e.linha}:</strong> ${esc(e.texto)}<br><span class="muted">${esc(e.dados)}</span></li>`).join('');
   const avisos = (previa?.avisos || []).slice(0, 100).map((a) => `<li><strong>Linha ${a.linha}:</strong> ${esc(a.texto)}</li>`).join('');
@@ -1313,7 +1323,7 @@ export function paginaImportarHistorico({ previa = null, token = '', erro = null
   const blocoResultado = resultado ? `
     <div class="ok"><strong>✅ Importação concluída.</strong><br>
       ${resultado.criadas} operações criadas · ${resultado.canceladas} canceladas preservadas · ${resultado.duplicadas} duplicadas ignoradas
-      ${resultado.profitsAtualizados ? ` · ${resultado.profitsAtualizados} Profits Stractton atualizados` : ''}.
+      ${resultado.atualizadas ? ` · ${resultado.atualizadas} operações existentes atualizadas com os dados financeiros completos` : ''}.
     </div><br>` : '';
   const blocoPrevia = previa ? `
     <div class="card">
@@ -1326,8 +1336,8 @@ export function paginaImportarHistorico({ previa = null, token = '', erro = null
       ${erros ? `<div class="warn" style="margin-top:16px"><strong>Linhas que não serão importadas:</strong><ul>${erros}</ul></div>` : ''}
       ${avisos ? `<div style="background:#fff7ed;border:1px solid #fed7aa;padding:12px;border-radius:8px;margin-top:16px"><strong>Avisos:</strong><ul>${avisos}</ul></div>` : ''}
       <div class="tabela-wrap" style="margin-top:16px"><table>
-        <thead><tr><th>Linha</th><th>Data</th><th>Cliente / comercial</th><th>Parceiro</th><th>Rota</th><th>Frete</th><th>%</th><th>Profit parceiro</th><th>Situação</th></tr></thead>
-        <tbody>${linhas || '<tr><td colspan="9">Nenhuma linha válida.</td></tr>'}</tbody>
+        <thead><tr><th>Linha</th><th>Data</th><th>Cliente / comercial</th><th>Parceiro</th><th>Rota</th><th>Valor Frete</th><th>Frete sem Profit</th><th>%</th><th>Profit Stractton</th><th>Profit parceiro</th><th>Situação</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="11">Nenhuma linha válida.</td></tr>'}</tbody>
       </table></div>
       ${resumo.encontradas > 60 ? '<p class="muted">Mostrando as primeiras 60 operações. Todas as linhas válidas serão importadas.</p>' : ''}
     </div>
@@ -1364,7 +1374,7 @@ export function paginaImportarHistorico({ previa = null, token = '', erro = null
     <details class="card"><summary style="cursor:pointer;font-weight:700">Comerciais definidos por cliente</summary>
       <div class="tabela-wrap" style="margin-top:12px"><table><thead><tr><th>Cliente</th><th>Comercial</th></tr></thead><tbody>${mapa}</tbody></table></div>
     </details>
-    <p class="muted">A seção “Financeiro Stractton” e os quadros de totais no fim da planilha não são importados nesta etapa. O Profit Stractton poderá ser atualizado depois, quando a planilha correspondente for enviada.</p>
+    <p class="muted">A seção “Financeiro Stractton” e os quadros de totais no fim da planilha não são importados nesta etapa. As colunas Valor Frete, frete sem Profit, valor após 2%, Profit total, Profit Stractton e Profit do parceiro são preservadas nas operações históricas.</p>
   `);
 }
 

@@ -14,7 +14,7 @@ import * as auth from './auth.js';
 import * as storage from './storage.js';
 import * as cnpjMod from './cnpj.js';
 import * as indicadoresMod from './indicadores.js';
-import { analisarControleStractton, MAPEAMENTO_CLIENTES, normalizarTexto } from './importacao.js';
+import { analisarControleStractton, MAPEAMENTO_CLIENTES, normalizarTexto, baseIdentidadeHistorica } from './importacao.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(__dirname, '..', 'public');
@@ -460,18 +460,122 @@ function dividirBuffer(buf, sep) {
 }
 
 async function importarRegistrosHistoricos(registros) {
-  const leadsMap = new Map((await leads.listar()).map((l) => [normalizarTexto(l.empresa), l]));
-  const parceirosMap = new Map((await parceiros.listar()).map((p) => [normalizarTexto(p.nome), p]));
-  const resultado = { criadas: 0, canceladas: 0, duplicadas: 0, profitsAtualizados: 0, falhas: [] };
+  const todosLeads = await leads.listar();
+  const todosParceiros = await parceiros.listar();
+  const leadsMap = new Map(todosLeads.map((l) => [normalizarTexto(l.empresa), l]));
+  const leadsPorId = new Map(todosLeads.map((l) => [Number(l.id), l]));
+  const parceirosMap = new Map(todosParceiros.map((p) => [normalizarTexto(p.nome), p]));
+  const parceirosPorId = new Map(todosParceiros.map((p) => [Number(p.id), p]));
+  const resultado = { criadas: 0, canceladas: 0, duplicadas: 0, atualizadas: 0, falhas: [] };
+
+  // Compatibilidade com importações feitas pela versão anterior: reconstrói a identidade estável
+  // usando apenas data/cliente/parceiro/rota/serviço/veículo, sem valores financeiros mutáveis.
+  const existentesPorBase = new Map();
+  const historicas = (await cotacoes.listar()).filter((c) => c.registro_historico === 'sim').sort((a, b) => Number(a.id) - Number(b.id));
+  for (const c of historicas) {
+    const base = {
+      data: diaIso(c.data_coleta) || diaIso(c.fechado_em) || diaIso(c.criado_em),
+      cliente: leadsPorId.get(Number(c.lead_id))?.empresa || '',
+      parceiro: parceirosPorId.get(Number(c.parceiro_vencedor))?.nome || '',
+      origem: c.origem, destino: c.destino, servico: c.produto, veiculo: c.tipo_veiculo,
+    };
+    const identidadeBase = baseIdentidadeHistorica(base);
+    if (!existentesPorBase.has(identidadeBase)) existentesPorBase.set(identidadeBase, []);
+    existentesPorBase.get(identidadeBase).push(c);
+  }
+  const usados = new Set();
+
+  const numMudou = (atual, novo) => Math.abs(Number(atual ?? 0) - Number(novo ?? 0)) > 0.005;
+  const mudou = (c, r) => {
+    const situacao = r.cancelada ? 'cancelada' : r.statusOriginal;
+    return c.comercial !== r.comercial
+      || (r.statusInformado && String(c.situacao_historica || '') !== String(situacao || ''))
+      || (r.statusInformado && Boolean(c.recebido_em) !== Boolean(r.recebido))
+      || (r.observacoesInformadas && String(c.observacoes || '') !== String(r.observacoes || ''))
+      || (r.atualizarValorFrete && !r.cancelada && numMudou(c.valor_fechado, r.valorFrete))
+      || (r.percentualInformado && numMudou(c.percentual_faturamento, r.percentual))
+      || (r.profitStracttonInformado && numMudou(c.comissao_variavel, r.profitStractton))
+      || (r.profitParceiroInformado && numMudou(c.bonificacao, r.profitParceiro))
+      || (r.valorFreteCliente != null && numMudou(c.valor_frete_cliente_historico, r.valorFreteCliente))
+      || (r.valorFreteSemProfit != null && numMudou(c.valor_frete_sem_profit_historico, r.valorFreteSemProfit))
+      || (r.valorFreteAposPercentual != null && numMudou(c.valor_frete_apos_percentual_historico, r.valorFreteAposPercentual))
+      || (r.profitTotal != null && numMudou(c.profit_total_historico, r.profitTotal));
+  };
+  const avaliar = (c, r) => {
+    let pontos = 0, evidencia = false;
+    if (r.valorClienteInformado) {
+      if (c.valor_frete_cliente_historico != null && !numMudou(c.valor_frete_cliente_historico, r.valorFreteCliente)) { pontos += 12; evidencia = true; }
+      else if (c.valor_frete_cliente_historico == null && !numMudou(c.valor_fechado, r.valorFreteCliente)) { pontos += 8; evidencia = true; }
+    }
+    if (r.valorFreteInformado) {
+      if (c.valor_frete_sem_profit_historico != null && !numMudou(c.valor_frete_sem_profit_historico, r.valorFrete)) { pontos += 10; evidencia = true; }
+      else if (c.valor_frete_sem_profit_historico == null && !numMudou(c.valor_fechado, r.valorFrete)) { pontos += 6; evidencia = true; }
+    }
+    if (r.profitStracttonInformado && !numMudou(c.comissao_variavel, r.profitStractton)) { pontos += 4; if (Number(r.profitStractton) !== 0) evidencia = true; }
+    if (r.profitParceiroInformado && !numMudou(c.bonificacao, r.profitParceiro)) { pontos += 4; if (Number(r.profitParceiro) !== 0) evidencia = true; }
+    if (r.statusInformado && normalizarTexto(c.situacao_historica) === normalizarTexto(r.cancelada ? 'cancelada' : r.statusOriginal)) pontos += 2;
+    if (c.situacao_historica === 'cancelada' && r.statusInformado && !r.cancelada && r.valorFreteInformado) { pontos += 3; evidencia = true; }
+    if (c.comercial === r.comercial) pontos += 1;
+    if (r.observacoesOriginais && String(c.observacoes || '').includes(r.observacoesOriginais)) { pontos += 1; evidencia = true; }
+    return { pontos, evidencia };
+  };
+  const selecionarExistente = (r) => {
+    const candidatos = (existentesPorBase.get(baseIdentidadeHistorica(r)) || []).filter((c) => !usados.has(Number(c.id)));
+    if (candidatos.length === 0) return { existente: null, ambiguo: false };
+    const ordem = candidatos.map((c) => ({ c, ...avaliar(c, r) })).sort((a, b) => b.pontos - a.pontos);
+    if (!ordem[0].evidencia || (ordem.length > 1 && ordem[0].pontos === ordem[1].pontos)) return { existente: null, ambiguo: true };
+    return { existente: ordem[0].c, ambiguo: false };
+  };
 
   for (const r of registros) {
     try {
-      const existente = await cotacoes.porChaveImportacao(r.chave);
+      const selecao = selecionarExistente(r);
+      if (selecao.ambiguo) {
+        resultado.falhas.push({ linha: r.linha, erro: 'Há mais de uma operação histórica semelhante e não foi possível identificar com segurança qual deve ser atualizada.' });
+        continue;
+      }
+      const existente = selecao.existente;
       if (existente) {
-        if (r.profitStracttonInformado && Number(existente.comissao_variavel || 0) !== Number(r.profitStractton || 0)) {
-          await cotacoes.atualizarProfitHistorico(r.chave, r.profitStractton);
-          resultado.profitsAtualizados++;
+        let registro = r;
+        const reativando = existente.situacao_historica === 'cancelada' && r.statusInformado && !r.cancelada;
+        if (reativando && !r.valorFreteInformado) {
+          const valorAnterior = existente.valor_frete_sem_profit_historico;
+          if (valorAnterior == null) {
+            resultado.falhas.push({ linha: r.linha, erro: 'Para reativar uma operação cancelada, informe o valor do frete.' });
+            continue;
+          }
+          registro = { ...r, valorFrete: Number(valorAnterior), valorFreteInformado: true };
+        }
+        usados.add(Number(existente.id));
+        const atualizarValorFrete = registro.valorFreteInformado && (registro.formatoCompleto
+          || existente.valor_frete_sem_profit_historico == null
+          || existente.situacao_historica === 'cancelada');
+        const dadosAtualizacao = { ...registro, atualizarValorFrete };
+        const conviteHistorico = (await convites.porCotacao(existente.id))[0];
+        const conviteMudou = Boolean(conviteHistorico) && (
+          (atualizarValorFrete && numMudou(conviteHistorico.valor_cotado, registro.valorFrete))
+          || (registro.statusInformado && registro.cancelada && (conviteHistorico.valor_cotado != null || conviteHistorico.respondido_em != null))
+          || (registro.statusInformado && !registro.cancelada && !conviteHistorico.respondido_em)
+          || (registro.statusInformado && String(conviteHistorico.comentario || '') !== String(registro.statusOriginal || ''))
+        );
+        const leadImportado = leadsPorId.get(Number(existente.lead_id));
+        const leadMudou = Boolean(leadImportado)
+          && String(leadImportado.observacoes || '').includes('criado automaticamente pela importação')
+          && leadImportado.comercial !== registro.comercial;
+        const cotacaoMudou = mudou(existente, dadosAtualizacao);
+        if (cotacaoMudou || conviteMudou || leadMudou) {
+          if (cotacaoMudou || conviteMudou) await cotacoes.atualizarDadosHistoricos(existente.id, dadosAtualizacao);
+          if (leadMudou) {
+            const leadAtualizado = await leads.atualizarComercial(leadImportado.id, registro.comercial);
+            leadsPorId.set(Number(leadAtualizado.id), leadAtualizado);
+            leadsMap.set(normalizarTexto(leadAtualizado.empresa), leadAtualizado);
+          }
+          resultado.atualizadas++;
         } else resultado.duplicadas++;
+        continue;
+      }
+      if (!r.cancelada && !r.valorFreteInformado) {
+        resultado.falhas.push({ linha: r.linha, erro: 'Operação nova sem valor de frete. Preencha o frete antes de importar.' });
         continue;
       }
 
@@ -482,6 +586,7 @@ async function importarRegistrosHistoricos(registros) {
           observacoes: 'Cliente criado automaticamente pela importação do Controle Stractton 2026.',
         });
         leadsMap.set(normalizarTexto(r.cliente), lead);
+        leadsPorId.set(Number(lead.id), lead);
       }
 
       let parceiro = parceirosMap.get(normalizarTexto(r.parceiro));
@@ -489,9 +594,14 @@ async function importarRegistrosHistoricos(registros) {
         // E-mail vazio e intencional: a tela de nova cotacao bloqueia o convite ate o ADM cadastrá-lo.
         parceiro = await parceiros.criar(r.parceiro, '');
         parceirosMap.set(normalizarTexto(r.parceiro), parceiro);
+        parceirosPorId.set(Number(parceiro.id), parceiro);
       }
 
-      await cotacoes.criarHistorica({ ...r, lead_id: lead.id, parceiro_id: parceiro.id, token: token() });
+      const criada = await cotacoes.criarHistorica({ ...r, lead_id: lead.id, parceiro_id: parceiro.id, token: token() });
+      const baseNova = baseIdentidadeHistorica(r);
+      if (!existentesPorBase.has(baseNova)) existentesPorBase.set(baseNova, []);
+      existentesPorBase.get(baseNova).push(criada);
+      usados.add(Number(criada.id));
       resultado.criadas++;
       if (r.cancelada) resultado.canceladas++;
     } catch (e) {
@@ -729,7 +839,7 @@ async function handler(req, res) {
       }
       const resultado = await importarRegistrosHistoricos(guardada.previa.registros);
       previasImportacao.delete(String(b.token));
-      console.log(`[ADMIN] ${sessao.email} importou historico: ${resultado.criadas} criadas, ${resultado.duplicadas} duplicadas, ${resultado.falhas.length} falhas.`);
+      console.log(`[ADMIN] ${sessao.email} importou historico: ${resultado.criadas} criadas, ${resultado.atualizadas} atualizadas, ${resultado.duplicadas} duplicadas, ${resultado.falhas.length} falhas.`);
       const erro = resultado.falhas.length
         ? `${resultado.falhas.length} linha(s) falharam durante a gravação. As demais foram mantidas; envie o arquivo novamente para tentar apenas as que faltaram.` : null;
       return html(res, views.paginaImportarHistorico({ resultado, erro, mapeamento: MAPEAMENTO_CLIENTES }), erro ? 500 : 200);
