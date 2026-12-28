@@ -1,5 +1,6 @@
 // Servidor HTTP usando apenas a lib padrao do Node.js (sem express).
 import http from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -373,6 +374,13 @@ function validarLead(d) {
 }
 
 function html(res, body, status = 200) {
+  // Comprime a pagina quando o navegador aceita (o CSS embutido deixa cada pagina grande).
+  const aceita = String(res.req?.headers?.['accept-encoding'] || '');
+  if (/\bgzip\b/.test(aceita) && String(body).length > 1024) {
+    const comprimido = gzipSync(Buffer.from(String(body), 'utf8'));
+    res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding', 'Content-Length': comprimido.length });
+    return res.end(comprimido);
+  }
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(body);
 }
