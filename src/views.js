@@ -244,7 +244,7 @@ function layout(title, body, externo = false) {
       th, td { padding:8px 6px; }
     }
 
-    /* ===== IDENTIDADE VISUAL 2026: Stractton Control Center ===== */
+    /* ===== IDENTIDADE VISUAL TECNOLÓGICA 2026 ===== */
     :root {
       --ouro:#cda94b; --ouro-claro:#f4dd98; --ouro-vivo:#e9c75f;
       --preto:#090c12; --grafite:#121722; --grafite-2:#1b2230;
@@ -341,7 +341,6 @@ function layout(title, body, externo = false) {
     .sidebar .marca img { width:50px; height:50px !important; object-fit:contain; border-radius:11px !important; box-shadow:0 0 24px rgba(205,169,75,.18); }
     .brand-copy { min-width:0; display:flex; flex-direction:column; }
     .brand-copy strong { color:#f6e6ad; font-size:15px; line-height:1.05; letter-spacing:.16em; }
-    .brand-copy span { margin-top:5px; color:#798596; font-size:8px; letter-spacing:.22em; white-space:nowrap; }
     .sidebar-toggle { position:absolute; z-index:4; right:8px; top:58px; width:27px !important; height:27px; min-height:0;
       display:flex; align-items:center; justify-content:center; padding:0 !important; border-radius:50%; color:#171a20;
       background:linear-gradient(145deg,#f5df99,#c79f3e); border:1px solid #f2d983; box-shadow:0 5px 14px rgba(0,0,0,.28); }
@@ -389,7 +388,6 @@ function layout(title, body, externo = false) {
     .externo .container > div[style*="max-width:420px"] .card { box-shadow:0 24px 60px rgba(8,12,20,.14); }
     .topbar-copy { display:flex; flex-direction:column; }
     .topbar-copy strong { color:#f6e6ad; font-size:14px; }
-    .topbar-copy span { color:#7f8997; font-size:9px; letter-spacing:.12em; text-transform:uppercase; }
 
     @media (max-width:860px) {
       .sidebar-toggle { display:none; }
@@ -426,7 +424,7 @@ function layout(title, body, externo = false) {
   ` : `
   <div class="app">
     <aside class="sidebar" id="sidebar">
-      <div class="marca"><div class="brand-logo">${logoSvg()}</div><div class="brand-copy"><strong>STRACTTON</strong><span>CONTROL CENTER</span></div><button type="button" class="sidebar-toggle" onclick="toggleSidebarSize()" aria-label="Minimizar menu" title="Minimizar menu"><span class="seta-recolher">‹</span><span class="seta-expandir">›</span></button></div>
+      <div class="marca"><div class="brand-logo">${logoSvg()}</div><div class="brand-copy"><strong>STRACTTON</strong></div><button type="button" class="sidebar-toggle" onclick="toggleSidebarSize()" aria-label="Minimizar menu" title="Minimizar menu"><span class="seta-recolher">‹</span><span class="seta-expandir">›</span></button></div>
       <div class="modulos">
         <a href="/leads/painel" class="${modulo === 'leads' ? 'ativo' : ''}" title="Leads">🎯 <span class="module-text">Leads</span></a>
         <a href="/" class="${modulo === 'cotacao' ? 'ativo' : ''}" title="Cotação">📦 <span class="module-text">Cotação</span></a>
@@ -443,7 +441,7 @@ function layout(title, body, externo = false) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
         ${logoSvg()}
-        <div class="topbar-copy"><strong>${modulo === 'leads' ? 'Leads' : 'Cotações'}</strong><span>Stractton Control Center</span></div>
+        <div class="topbar-copy"><strong>${modulo === 'leads' ? 'Leads' : 'Cotações'}</strong></div>
       </div>
       <div class="container">${body}</div>
       <footer>Stractton Group · Plataforma de Gestão</footer>
