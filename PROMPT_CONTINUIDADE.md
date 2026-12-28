@@ -239,6 +239,6 @@ Armadilhas já encontradas:
 - Português do Brasil, passo a passo simples, com **prints** quando precisar configurar algo no Render/Supabase/Brevo (ela envia capturas de tela, e usa imagens para pedir ajustes de layout).
 - Ela decide por **respostas curtas** ("pode seguir", "opção A"): ofereça uma recomendação clara e liste só as decisões que realmente mudam o resultado.
 - Os pedidos costumam ser curtos; quando houver mais de uma leitura possível, **implemente a mais provável, diga qual escolheu e como mudar**.
-- Identidade visual: **dourado e preto**, estilo tecnológico "Stractton Control Center" (logo em `public/logo.png`), com menu escuro, cartões claros, detalhes dourados e layout responsivo.
+- Identidade visual: **dourado e preto**, estilo tecnológico "Stractton Control Center" (logo em `public/logo.png`), com menu escuro minimizável no computador (preferência salva no navegador), cartões claros, detalhes dourados e layout responsivo.
 - Sempre dizer **o que ela precisa fazer** (ex.: "aguarde o deploy e dê Ctrl+Shift+R") e **o que não foi possível verificar**.
 - Ela confunde endereços de exemplo com reais: ao citar URLs, oriente a **copiar o link pronto de dentro do sistema** (ex.: menu Solicitações) em vez de usar placeholders como `seu-app.onrender.com`.
