@@ -66,6 +66,12 @@ export async function inicializarBanco() {
   // Controle financeiro: data em que recebemos do parceiro / pagamos a bonificacao (vazio = pendente)
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS recebido_em DATE`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS bonificacao_paga_em DATE`);
+  // Importacao de historico: novas cotacoes continuam com 2%; registros antigos preservam o percentual da planilha.
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS percentual_faturamento NUMERIC DEFAULT 0.02`);
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS registro_historico TEXT`);
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS situacao_historica TEXT`);
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS chave_importacao TEXT`);
+  await query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_cotacoes_chave_importacao ON cotacoes(chave_importacao)`);
   await query(`
     CREATE TABLE IF NOT EXISTS convites (
       id             SERIAL PRIMARY KEY,
@@ -321,6 +327,8 @@ export const parceiros = {
   contar: async () => Number((await query('SELECT COUNT(*)::int AS n FROM parceiros')).rows[0].n),
   criar: async (nome, email) =>
     (await query('INSERT INTO parceiros (nome, email) VALUES ($1, $2) RETURNING *', [nome, email])).rows[0],
+  atualizarEmail: async (id, email) =>
+    (await query('UPDATE parceiros SET email = $2 WHERE id = $1 RETURNING *', [Number(id), email])).rows[0],
   excluir: async (id) => { await query('DELETE FROM parceiros WHERE id = $1', [Number(id)]); },
   // quantas cotacoes/convites este parceiro ja participou (para alertar antes de excluir)
   usos: async (id) =>
@@ -337,6 +345,46 @@ export const cotacoes = {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
       [d.origem, d.destino, d.peso_kg, d.produto || null, d.volume || null, d.valor_mercadoria, d.tipo_veiculo, d.comercial,
        d.data_coleta || null, d.data_entrega || null, d.observacoes || null, d.prazo_resposta, d.lead_id || null, d.produto_quimico ? 'sim' : null]
+    )).rows[0],
+  porChaveImportacao: async (chave) =>
+    (await query('SELECT * FROM cotacoes WHERE chave_importacao = $1', [chave])).rows[0],
+  // Cria uma operacao antiga sem enviar e-mails. O convite historico fica marcado como respondido,
+  // e resultado/lembrete ficam marcados para as rotinas automaticas nunca notificarem esses registros.
+  criarHistorica: async (d) => {
+    const hora = `${d.data}T12:00:00.000Z`;
+    const fechadoEm = d.cancelada ? null : hora;
+    const c = (await query(
+      `INSERT INTO cotacoes
+       (origem, destino, peso_kg, produto, valor_mercadoria, tipo_veiculo, comercial, data_coleta,
+        observacoes, prazo_resposta, parceiro_vencedor, valor_fechado, comissao_variavel, bonificacao,
+        fechado_em, resultado_notificado_em, lembrete_coleta_em, recebido_em, lead_id, criado_em,
+        percentual_faturamento, registro_historico, situacao_historica, chave_importacao)
+       VALUES ($1,$2,0,$3,0,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,'sim',$20,$21)
+       RETURNING *`,
+      [d.origem, d.destino, d.servico || null, d.veiculo, d.comercial, d.data, d.observacoes || null,
+       hora, d.parceiro_id, d.valorFrete || null, d.profitStractton || 0, d.profitParceiro || 0,
+       fechadoEm, hora, hora, d.recebido ? d.data : null, d.lead_id, hora,
+       d.percentual, d.cancelada ? 'cancelada' : d.statusOriginal, d.chave]
+    )).rows[0];
+    try {
+      await query(
+        `INSERT INTO convites (cotacao_id, parceiro_id, token, valor_cotado, prazo_entrega, comentario, respondido_em, criado_em)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [c.id, d.parceiro_id, d.token, d.valorFrete || null, 'Registro histórico', d.statusOriginal || null,
+         d.valorFrete > 0 ? hora : null, hora]
+      );
+    } catch (e) {
+      // Evita deixar uma cotacao incompleta se a segunda gravacao falhar.
+      await query('DELETE FROM cotacoes WHERE id = $1', [c.id]).catch(() => {});
+      throw e;
+    }
+    return c;
+  },
+  atualizarProfitHistorico: async (chave, valor) =>
+    (await query(
+      `UPDATE cotacoes SET comissao_variavel = $2
+       WHERE chave_importacao = $1 AND registro_historico = 'sim' RETURNING *`,
+      [chave, valor || 0]
     )).rows[0],
   porLead: async (leadId) =>
     (await query('SELECT * FROM cotacoes WHERE lead_id = $1 ORDER BY id DESC', [Number(leadId)])).rows,
@@ -399,6 +447,7 @@ export const cotacoes = {
 export async function dadosParaAssinatura() {
   const cots = (await query(
     `SELECT id, prazo_resposta, fechado_em, valor_fechado, comissao_variavel, bonificacao, lead_id, produto_quimico,
+            percentual_faturamento, registro_historico, situacao_historica,
             veiculo_placa, veiculo_preenchido_em, coletado, entregue, comprovante_url, cnh_url, mopp_url,
             recebido_em, bonificacao_paga_em, resultado_notificado_em
      FROM cotacoes ORDER BY id`)).rows;

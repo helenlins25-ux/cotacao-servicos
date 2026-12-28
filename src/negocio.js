@@ -17,6 +17,7 @@ export function expirada(cotacao) {
 //  - 'aberta'      : ainda no prazo e sem propostas
 //  Quando o prazo expira sem fechamento, deve ser fechada (ver fecharSeVencido).
 export function statusDe(cotacao, listaConvites) {
+  if (cotacao.registro_historico === 'sim' && cotacao.situacao_historica === 'cancelada') return 'cancelada';
   if (cotacao.fechado_em) return 'fechada';
   const temResposta = listaConvites.some((v) => v.respondido_em);
   if (expirada(cotacao)) {
@@ -26,10 +27,16 @@ export function statusDe(cotacao, listaConvites) {
   return temResposta ? 'em_andamento' : 'aberta';
 }
 
-// Faturamento TOTAL de uma cotacao fechada = 2% do valor fechado + comissao variavel.
+// Percentual de cada cotacao. Novas operacoes usam 2%; o historico preserva 0%, 1%, 2% ou 3% da planilha.
+export function percentualFaturamentoDe(cotacao) {
+  const valor = cotacao.percentual_faturamento;
+  return valor == null || valor === '' ? PERC_FIXO : Number(valor);
+}
+
+// Faturamento TOTAL de uma cotacao fechada = percentual do frete + Profit Stractton.
 export function faturamentoDe(cotacao) {
   if (!cotacao.fechado_em || cotacao.valor_fechado == null) return 0;
-  const fixo = Number(cotacao.valor_fechado) * PERC_FIXO;
+  const fixo = Number(cotacao.valor_fechado) * percentualFaturamentoDe(cotacao);
   const comissao = Number(cotacao.comissao_variavel || 0);
   return fixo + comissao;
 }
@@ -54,6 +61,8 @@ export async function assinaturaDados() {
 // Lista o que ainda esta pendente de preenchimento/informacao numa cotacao (ja processada).
 export function pendenciasDe(c) {
   const p = [];
+  if (c.status === 'cancelada') return ['Cancelada no histórico'];
+  if (c.registro_historico === 'sim') return [];
   if (c.status === 'encerrada_sem_proposta') return ['Sem proposta recebida'];
   if (c.status === 'aberta' || c.status === 'em_andamento') {
     const faltam = c.convidados - c.respondidas;
@@ -77,6 +86,7 @@ export function pendenciasDe(c) {
 // Fecha automaticamente a cotacao pelo MENOR valor, se o prazo venceu e ainda
 // nao foi fechada. Retorna a cotacao (possivelmente atualizada).
 export async function fecharSeVencido(cotacao) {
+  if (cotacao.registro_historico === 'sim' && cotacao.situacao_historica === 'cancelada') return cotacao;
   if (cotacao.fechado_em) return cotacao;          // ja fechada
   if (!expirada(cotacao)) return cotacao;          // ainda no prazo
 
@@ -181,7 +191,7 @@ export async function calcularDashboard() {
   const todosParceiros = await parceiros.listar();
   const nomeParceiro = (id) => todosParceiros.find((p) => p.id === id)?.nome || '—';
 
-  const contagem = { aberta: 0, em_andamento: 0, fechada: 0, encerrada_sem_proposta: 0 };
+  const contagem = { aberta: 0, em_andamento: 0, fechada: 0, encerrada_sem_proposta: 0, cancelada: 0 };
   for (const c of lista) contagem[c.status] = (contagem[c.status] || 0) + 1;
 
   // Tempo medio de resposta (em horas): media de (respondido_em - criado da cotacao)

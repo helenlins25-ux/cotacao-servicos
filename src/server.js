@@ -14,6 +14,7 @@ import * as auth from './auth.js';
 import * as storage from './storage.js';
 import * as cnpjMod from './cnpj.js';
 import * as indicadoresMod from './indicadores.js';
+import { analisarControleStractton, MAPEAMENTO_CLIENTES, normalizarTexto } from './importacao.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(__dirname, '..', 'public');
@@ -36,6 +37,14 @@ function baseUrlDe(req) {
 let bancoPronto = false;
 
 const token = () => randomBytes(18).toString('hex');
+
+// Pre-visualizacoes de importacao ficam apenas na memoria, vinculadas ao ADM e expiram em 30 min.
+// Nenhuma planilha ou dado financeiro e gravado no repositorio.
+const previasImportacao = new Map();
+function limparPreviasImportacao() {
+  const limite = Date.now() - 30 * 60 * 1000;
+  for (const [id, p] of previasImportacao) if (p.criadaEm < limite) previasImportacao.delete(id);
+}
 
 // Fuso horario da empresa (Brasilia = UTC-3). Configuravel via TZ_OFFSET_HORAS.
 const TZ_OFFSET_HORAS = Number(process.env.TZ_OFFSET_HORAS ?? -3);
@@ -450,6 +459,48 @@ function dividirBuffer(buf, sep) {
   return partes;
 }
 
+async function importarRegistrosHistoricos(registros) {
+  const leadsMap = new Map((await leads.listar()).map((l) => [normalizarTexto(l.empresa), l]));
+  const parceirosMap = new Map((await parceiros.listar()).map((p) => [normalizarTexto(p.nome), p]));
+  const resultado = { criadas: 0, canceladas: 0, duplicadas: 0, profitsAtualizados: 0, falhas: [] };
+
+  for (const r of registros) {
+    try {
+      const existente = await cotacoes.porChaveImportacao(r.chave);
+      if (existente) {
+        if (r.profitStracttonInformado && Number(existente.comissao_variavel || 0) !== Number(r.profitStractton || 0)) {
+          await cotacoes.atualizarProfitHistorico(r.chave, r.profitStractton);
+          resultado.profitsAtualizados++;
+        } else resultado.duplicadas++;
+        continue;
+      }
+
+      let lead = leadsMap.get(normalizarTexto(r.cliente));
+      if (!lead) {
+        lead = await leads.criar({
+          empresa: r.cliente, comercial: r.comercial, etapa: 'ganho', origem: 'Outro',
+          observacoes: 'Cliente criado automaticamente pela importação do Controle Stractton 2026.',
+        });
+        leadsMap.set(normalizarTexto(r.cliente), lead);
+      }
+
+      let parceiro = parceirosMap.get(normalizarTexto(r.parceiro));
+      if (!parceiro) {
+        // E-mail vazio e intencional: a tela de nova cotacao bloqueia o convite ate o ADM cadastrá-lo.
+        parceiro = await parceiros.criar(r.parceiro, '');
+        parceirosMap.set(normalizarTexto(r.parceiro), parceiro);
+      }
+
+      await cotacoes.criarHistorica({ ...r, lead_id: lead.id, parceiro_id: parceiro.id, token: token() });
+      resultado.criadas++;
+      if (r.cancelada) resultado.canceladas++;
+    } catch (e) {
+      resultado.falhas.push({ linha: r.linha, erro: e.message });
+    }
+  }
+  return resultado;
+}
+
 async function handler(req, res) {
   const url = new URL(req.url, BASE_URL);
   const path = url.pathname;
@@ -637,6 +688,51 @@ async function handler(req, res) {
         auth.destruirSessoesDoUsuario(u.id, auth.lerCookie(req, 'sid')); // encerra as outras sessoes
         return redirect(res, '/minha-senha?ok=1');
       }
+    }
+
+    // ---- Importacao do historico 2026 (so ADM): pre-visualiza, exige backup e confirmacao ----
+    if (metodo === 'GET' && path === '/admin/importar') {
+      return html(res, views.paginaImportarHistorico({ mapeamento: MAPEAMENTO_CLIENTES }));
+    }
+    if (metodo === 'POST' && path === '/admin/importar/previsualizar') {
+      limparPreviasImportacao();
+      let parsed;
+      try { parsed = await lerMultipart(req, 4); }
+      catch (e) { return html(res, views.paginaImportarHistorico({ erro: e.message, mapeamento: MAPEAMENTO_CLIENTES }), 400); }
+      const arq = parsed.arquivos?.planilha || parsed.arquivo;
+      if (!arq || !/\.csv$/i.test(arq.nome)) {
+        return html(res, views.paginaImportarHistorico({ erro: 'Selecione um arquivo CSV. Arquivos .xlsx devem ser exportados como CSV UTF-8.', mapeamento: MAPEAMENTO_CLIENTES }), 400);
+      }
+      try {
+        let texto = arq.buffer.toString('utf8');
+        if (texto.includes('\uFFFD')) texto = arq.buffer.toString('latin1');
+        const previa = analisarControleStractton(texto);
+        const id = randomBytes(24).toString('hex');
+        previasImportacao.set(id, { usuarioId: sessao.usuarioId, criadaEm: Date.now(), previa });
+        return html(res, views.paginaImportarHistorico({ previa, token: id, mapeamento: MAPEAMENTO_CLIENTES }));
+      } catch (e) {
+        return html(res, views.paginaImportarHistorico({ erro: e.message, mapeamento: MAPEAMENTO_CLIENTES }), 400);
+      }
+    }
+    if (metodo === 'POST' && path === '/admin/importar/confirmar') {
+      limparPreviasImportacao();
+      const b = await lerBody(req);
+      const guardada = previasImportacao.get(String(b.token || ''));
+      const falha = (erro, status = 400) => html(res, views.paginaImportarHistorico({
+        previa: guardada?.previa || null, token: b.token || '', erro, mapeamento: MAPEAMENTO_CLIENTES,
+      }), status);
+      if (!guardada || guardada.usuarioId !== sessao.usuarioId) return falha('A conferência expirou. Envie o CSV novamente.', 410);
+      if (b.backup !== 'sim') return falha('Baixe o backup JSON e marque a confirmação antes de importar.');
+      if (String(b.confirmacao || '').trim() !== 'IMPORTAR') return falha('Digite exatamente IMPORTAR para confirmar.');
+      if (!auth.verificarSenha(String(b.senha || ''), (await usuarios.porEmail(sessao.email))?.senha_hash || '')) {
+        return falha('Senha incorreta. Nenhum registro foi importado.', 403);
+      }
+      const resultado = await importarRegistrosHistoricos(guardada.previa.registros);
+      previasImportacao.delete(String(b.token));
+      console.log(`[ADMIN] ${sessao.email} importou historico: ${resultado.criadas} criadas, ${resultado.duplicadas} duplicadas, ${resultado.falhas.length} falhas.`);
+      const erro = resultado.falhas.length
+        ? `${resultado.falhas.length} linha(s) falharam durante a gravação. As demais foram mantidas; envie o arquivo novamente para tentar apenas as que faltaram.` : null;
+      return html(res, views.paginaImportarHistorico({ resultado, erro, mapeamento: MAPEAMENTO_CLIENTES }), erro ? 500 : 200);
     }
 
     // ---- Administracao dos dados (so ADM): backup e limpeza dos dados de teste ----
@@ -1038,6 +1134,17 @@ async function handler(req, res) {
       await parceiros.criar(body.nome.trim(), body.email.trim());
       return redirect(res, '/parceiros?ok=1');
     }
+    let mEmailParceiro = path.match(/^\/parceiros\/(\d+)\/email$/);
+    if (metodo === 'POST' && mEmailParceiro) {
+      const p = await parceiros.obter(mEmailParceiro[1]);
+      const b = await lerBody(req);
+      const email = String(b.email || '').trim();
+      if (!p || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return html(res, views.paginaSimples('Erro', 'Informe um e-mail válido para o parceiro. <a href="/parceiros">Voltar</a>'), 400);
+      }
+      await parceiros.atualizarEmail(p.id, email);
+      return redirect(res, '/parceiros?ok=1');
+    }
 
     // ---- Excluir parceiro ----
     let mDel = path.match(/^\/parceiros\/(\d+)\/excluir$/);
@@ -1081,7 +1188,19 @@ async function handler(req, res) {
         return html(res, views.paginaSimples('Erro', 'Selecione ao menos um parceiro. <a href="/cotacoes/nova">Voltar</a>'), 400);
       }
       if (!Array.isArray(selecionados)) selecionados = [selecionados];
-      selecionados = selecionados.flatMap((s) => String(s).split(',')).map((s) => s.trim()).filter(Boolean);
+      selecionados = [...new Set(selecionados.flatMap((s) => String(s).split(',')).map((s) => s.trim()).filter(Boolean))];
+      const parceirosSelecionados = [];
+      for (const pid of selecionados) {
+        const parceiro = await parceiros.obter(pid);
+        if (!parceiro) continue;
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(parceiro.email || '').trim())) {
+          return html(res, views.paginaSimples('E-mail pendente', 'Um dos parceiros selecionados ainda não possui e-mail válido. Atualize o cadastro em <a href="/parceiros">Parceiros</a> antes de criar a cotação.'), 409);
+        }
+        parceirosSelecionados.push(parceiro);
+      }
+      if (!parceirosSelecionados.length) {
+        return html(res, views.paginaSimples('Erro', 'Nenhum parceiro válido foi selecionado. <a href="/cotacoes/nova">Voltar</a>'), 400);
+      }
 
       if (!negocio.COMERCIAIS.includes(body.comercial)) {
         return html(res, views.paginaSimples('Erro', 'Selecione um comercial responsável válido. <a href="/cotacoes/nova">Voltar</a>'), 400);
@@ -1107,9 +1226,7 @@ async function handler(req, res) {
         produto_quimico: body.produto_quimico === 'sim',
       });
 
-      for (const pid of selecionados) {
-        const parceiro = await parceiros.obter(pid);
-        if (!parceiro) continue;
+      for (const parceiro of parceirosSelecionados) {
         const t = token();
         await convites.criar(c.id, parceiro.id, t);
         await enviarCotacaoAoParceiro(req, c, parceiro, t);
@@ -1196,7 +1313,7 @@ async function handler(req, res) {
       else if (url.searchParams.get('lead_ok')) aviso = { tipo: 'ok', texto: '✅ Vínculo com o lead atualizado.' };
       const leadVinc = c.lead_id ? await leads.obter(c.lead_id) : null;
       return html(res, views.paginaDetalheCotacao(c, convComNome, {
-        status, faturamento, vencedorNome, percFixo: negocio.PERC_FIXO, expirada: negocio.expirada(c), aviso,
+        status, faturamento, vencedorNome, percFixo: negocio.percentualFaturamentoDe(c), expirada: negocio.expirada(c), aviso,
         lead: leadVinc, leadsLista: await leads.listar(),
       }));
     }
@@ -1219,8 +1336,8 @@ async function handler(req, res) {
     let mLemb = path.match(/^\/cotacoes\/(\d+)\/lembrete$/);
     if (metodo === 'POST' && mLemb) {
       const c = await cotacoes.obter(mLemb[1]);
-      if (!c || !c.fechado_em || !c.parceiro_vencedor) {
-        return html(res, views.paginaSimples('Erro', 'O lembrete só pode ser enviado em cotações fechadas. <a href="/cotacoes">Voltar</a>'), 409);
+      if (!c || !c.fechado_em || !c.parceiro_vencedor || c.registro_historico === 'sim') {
+        return html(res, views.paginaSimples('Erro', 'O lembrete só pode ser enviado em cotações operacionais fechadas. <a href="/cotacoes">Voltar</a>'), 409);
       }
       let ok = false;
       try { ok = await enviarLembreteColeta(req, c); }
@@ -1259,8 +1376,8 @@ async function handler(req, res) {
     let mRenotif = path.match(/^\/cotacoes\/(\d+)\/notificar$/);
     if (metodo === 'POST' && mRenotif) {
       const c = await cotacoes.obter(mRenotif[1]);
-      if (!c || !c.fechado_em) {
-        return html(res, views.paginaSimples('Erro', 'Só é possível notificar cotações fechadas. <a href="/cotacoes">Voltar</a>'), 409);
+      if (!c || !c.fechado_em || c.registro_historico === 'sim') {
+        return html(res, views.paginaSimples('Erro', 'Notificações não são enviadas para registros históricos. <a href="/cotacoes">Voltar</a>'), 409);
       }
       await notificarResultado(req, c);
       return redirect(res, `/cotacoes/${mRenotif[1]}?renotificado=1`);
@@ -1272,9 +1389,10 @@ async function handler(req, res) {
       const convite = await convites.porToken(mVeicGet[1]);
       if (!convite) return html(res, views.paginaSimples('Link inválido', 'Este link não existe.', true), 404);
       let c = await cotacoes.obter(convite.cotacao_id);
+      if (c?.registro_historico === 'sim') return html(res, views.paginaSimples('Indisponível', 'Este registro histórico não possui acompanhamento pelo link do parceiro.', true), 403);
       c = await negocio.fecharSeVencido(c);
       // so o vencedor pode preencher
-      if (!c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id) {
+      if (c.registro_historico === 'sim' || !c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id) {
         return html(res, views.paginaSimples('Indisponível', 'Esta cotação ainda não foi fechada com você, ou não está mais disponível.', true), 403);
       }
       const p = await parceiros.obter(convite.parceiro_id);
@@ -1289,7 +1407,7 @@ async function handler(req, res) {
       const convite = await convites.porToken(mVeicGet[1]);
       if (!convite) return html(res, views.paginaSimples('Link inválido', 'Este link não existe.', true), 404);
       let c = await cotacoes.obter(convite.cotacao_id);
-      if (!c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id) {
+      if (c.registro_historico === 'sim' || !c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id) {
         return html(res, views.paginaSimples('Indisponível', 'Esta cotação não está disponível para preenchimento.', true), 403);
       }
       const voltar = ' <a href="/veiculo/' + convite.token + '">Voltar</a>';
@@ -1343,7 +1461,7 @@ async function handler(req, res) {
       const convite = await convites.porToken(mAndamento[1]);
       if (!convite) return html(res, views.paginaSimples('Link inválido', 'Este link não existe.', true), 404);
       let c = await cotacoes.obter(convite.cotacao_id);
-      if (!c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id) {
+      if (c.registro_historico === 'sim' || !c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id) {
         return html(res, views.paginaSimples('Indisponível', 'Esta cotação não está disponível.', true), 403);
       }
       let campos = {}, arquivo = null;
@@ -1381,7 +1499,7 @@ async function handler(req, res) {
       const convite = await convites.porToken(mDocs[1]);
       if (!convite) return html(res, views.paginaSimples('Link inválido', 'Este link não existe.', true), 404);
       const c = await cotacoes.obter(convite.cotacao_id);
-      if (!c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id || c.produto_quimico !== 'sim') {
+      if (c.registro_historico === 'sim' || !c.fechado_em || c.parceiro_vencedor !== convite.parceiro_id || c.produto_quimico !== 'sim') {
         return html(res, views.paginaSimples('Indisponível', 'Esta cotação não está disponível.', true), 403);
       }
       const voltar = ' <a href="/veiculo/' + convite.token + '">Voltar</a>';
@@ -1455,7 +1573,7 @@ async function handler(req, res) {
     return html(res, views.paginaSimples('404', 'Página não encontrada.', true), 404);
   } catch (err) {
     console.error('Erro:', err);
-    return html(res, views.paginaSimples('Erro', 'Ocorreu um erro interno: ' + err.message, true), 500);
+    return html(res, views.paginaSimples('Erro', 'Ocorreu um erro interno. Aguarde alguns instantes e tente novamente. Se continuar, peça ao administrador para verificar os Logs do Render.', true), 500);
   }
 }
 
@@ -1492,8 +1610,8 @@ async function prepararBancoComTentativas() {
     } catch (e) {
       bancoPronto = false;
       console.error(`[DB] Banco indisponivel (tentativa ${tentativa}): ${e.message}`);
-      if (/tenant or user not found|paused/i.test(e.message)) {
-        console.error('[DB] DICA: essa mensagem costuma indicar que o projeto do Supabase esta PAUSADO. Abra o painel do Supabase e clique em "Restore project".');
+      if (/tenant(?: or|\/) user.*not found|paused/i.test(e.message)) {
+        console.error('[DB] DICA: confira se o projeto Supabase esta ativo e atualize DATABASE_URL no Render com a URI atual do Transaction pooler (porta 6543).');
       }
       await new Promise((r) => setTimeout(r, ESPERA_MS));
     }

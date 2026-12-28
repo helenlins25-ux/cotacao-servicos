@@ -78,6 +78,7 @@ src/cnpj.js              validação (numérico e alfanumérico) e consulta de C
 src/views.js             TODAS as telas (HTML em template string), menu lateral, CSS
 src/auth.js              hash de senha (scrypt), sessões em memória, cookies
 src/mailer.js            envio: mock | brevo (API) | smtp
+src/importacao.js       leitura/validação do CSV histórico, datas Excel, percentuais e mapa Cliente×Comercial
 src/storage.js           upload ao Supabase Storage
 public/logo.png          logo oficial · public/sw.js  service worker (PWA)
 ```
@@ -89,9 +90,10 @@ public/logo.png          logo oficial · public/sw.js  service worker (PWA)
 - "Profit do parceiro" (antes "bonificação") = `cotacoes.bonificacao`; pagamento em `bonificacao_paga_em`
 - A coluna `motorista_telefone` ainda existe, mas **o telefone do motorista foi removido da interface**.
 - Colunas `outros_custos` / `outros_custos_desc` podem existir no banco de produção (de uma tentativa revertida); o código atual **não as cria nem usa**. Ignore-as.
+- Importação histórica usa `percentual_faturamento` (novas cotações continuam em 2%), `registro_historico`, `situacao_historica` e `chave_importacao` (impede duplicação).
 
 **Rotas internas (exigem login):** `/`, `/cotacoes`, `/cotacoes/nova` (aceita `?lead=` e `?solicitacao=`), `/cotacoes/:id` (+ `/financeiro`, `/comissao`, `/lembrete`, `/quimico`, `/lead`, `/notificar`, `/relatorio`), `/parceiros`, `/solicitacoes`, `/solicitacoes/:id`, `/financeiro`, `/financeiro/indicadores`, `/financeiro/relatorio` e `.csv`, `/leads`, `/leads/painel`, `/leads/novo`, `/leads/:id`, `/minha-senha`, `/api/atualizacao`, `/api/cnpj`.
-**Só ADM:** `/usuarios`, `/financeiro/contas` (+ `/profit/:id`, `/:id/pagar`, `/:id/excluir`), `/admin/dados`, `/admin/backup.json`, `/api/cnpj/diagnostico`.
+**Só ADM:** `/usuarios`, `/financeiro/contas` (+ `/profit/:id`, `/:id/pagar`, `/:id/excluir`), `/admin/dados`, `/admin/backup.json`, `/admin/importar` (+ `/previsualizar`, `/confirmar`), `/api/cnpj/diagnostico`.
 **Rotas públicas (sem login):** `/responder/:token`, `/veiculo/:token` (+ `/andamento`, `/documentos`), `/solicitar` (+ `/solicitar/ok/:protocolo`), `/esqueci-senha`, `/redefinir-senha/:token`, `/login`, `/static/*`, `/manifest.webmanifest`, `/sw.js`, `/api/tarefas?chave=` (exige `CRON_SECRET`).
 
 ---
@@ -111,7 +113,7 @@ public/logo.png          logo oficial · public/sw.js  service worker (PWA)
 - **Auto-atualização:** as telas Dashboard, Cotações, detalhe da cotação, Financeiro e Solicitações consultam `/api/atualizacao` a cada 8 s e recarregam quando algo muda (se a pessoa está digitando, mostra aviso em vez de recarregar).
 
 **Financeiro — Contas a receber (cotações)**
-- **Faturamento bruto** = **2% do frete vencedor + Profit Stractton** (digitado no fechamento).
+- **Faturamento bruto** = percentual do frete vencedor + **Profit Stractton**. Novas cotações usam **2% fixos**; registros históricos importados preservam o percentual da planilha (inclusive 0%, 1% ou 3%).
 - **IR = 10% do bruto.** **Líquido = bruto − IR − Profit do parceiro.**
 - Controle por cotação: **recebido** (com data). O pagamento do Profit do parceiro **não** fica mais aqui.
 - **Relatórios** por **Cliente** e por **Parceiro** (tela + CSV Excel, filtro por nome). **Cliente = empresa do lead vinculado à cotação**; sem lead = "Sem cliente (cotação avulsa)".
@@ -141,6 +143,7 @@ public/logo.png          logo oficial · public/sw.js  service worker (PWA)
 - **Esqueci minha senha** (login): link por e-mail, uso único, 1 h, só o hash SHA-256 fica no banco, resposta sempre igual, limites (3/e-mail e 8/IP por hora). **Minha senha** (logado): exige a atual. Mínimo 8 caracteres. Ao redefinir/trocar, as outras sessões do usuário são encerradas.
 
 **Administração (só ADM)**
+- **Importar histórico** (`/admin/importar`): recebe CSV UTF-8 do "Controle Stractton", mostra prévia sem gravar, converte datas numéricas do Excel e valores brasileiros, aplica o mapa Cliente×Comercial confirmado, preserva percentuais variáveis, cria leads/parceiros sem duplicar operações e mantém canceladas fora do faturamento. Exige backup, digitar `IMPORTAR` e senha. Parceiros novos entram sem e-mail e ficam bloqueados para convites até o e-mail ser preenchido. A seção de despesas/resumos e o Profit Stractton ainda não são importados. Linhas "Pago" marcam o recebimento; como o pagamento do Profit do parceiro não foi confirmado, ele fica pendente.
 - **Limpar dados** (`/admin/dados`): baixa **backup JSON** (sem senhas) e apaga por grupo (cotações+solicitações, leads+contatos, contas a pagar, parceiros opcional) exigindo digitar `LIMPAR` + senha. **Usuários nunca são apagados**; parceiros só junto com as cotações; numeração recomeça do #1; arquivos do Storage **não** são apagados.
 
 ---
@@ -209,7 +212,7 @@ Armadilhas já encontradas:
 
 ## 9. Estado atual (último commit: `7fd5044`)
 
-**Entregue e testado localmente (todos já no GitHub):** cotações completas, e-mail via Brevo, fechamento automático, notificação de resultado, veículo/motorista, produto químico com CNH+MOPP, coleta/entrega com anexo, **lembrete de coleta**, coluna **Pendências**, **auto-atualização das telas**, Financeiro (IR 10%, relatórios por cliente/parceiro + CSV, Contas a pagar com parcelas recolhíveis, Profit dos parceiros, Indicadores), módulo Leads, vínculo Lead×Cotação, **busca por CNPJ**, **solicitação de cotação pelo cliente**, **esqueci/trocar senha**, **limpeza de dados com backup**, menu lateral compacto e responsivo + PWA, estabilidade (app sobe mesmo com banco fora, 503 claro, reconexão).
+**Entregue e testado localmente (todos já no GitHub até `7fd5044`; importador histórico está na entrega seguinte):** cotações completas, e-mail via Brevo, fechamento automático, notificação de resultado, veículo/motorista, produto químico com CNH+MOPP, coleta/entrega com anexo, **lembrete de coleta**, coluna **Pendências**, **auto-atualização das telas**, Financeiro (IR 10%, relatórios por cliente/parceiro + CSV, Contas a pagar com parcelas recolhíveis, Profit dos parceiros, Indicadores), módulo Leads, vínculo Lead×Cotação, **busca por CNPJ**, **solicitação de cotação pelo cliente**, **esqueci/trocar senha**, **limpeza de dados com backup**, **importação administrativa do histórico por CSV**, menu lateral compacto e responsivo + PWA, estabilidade (app sobe mesmo com banco fora, 503 claro, reconexão).
 
 **Não confirmado em produção (o sandbox não alcança os serviços):** envio real de e-mails (lembrete, solicitação, redefinição de senha), consulta real de CNPJ (a primeira tentativa em produção falhou com BrasilAPI; foi adicionado fallback e diagnóstico — **perguntar se agora funciona**; se não, pedir o JSON de `/api/cnpj/diagnostico`), upload real de CNH/MOPP, despertador do Render (`CRON_SECRET`).
 
