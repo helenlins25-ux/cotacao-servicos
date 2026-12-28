@@ -150,3 +150,44 @@ test('nao interpreta quadros financeiros depois da tabela de operacoes', () => {
   ) + 'Serviço,Valor,Frequencia\nContabilidade,200,Mensal\n');
   assert.equal(r.registros.length, 1);
 });
+
+import { analisarContasAPagar } from '../src/importacao.js';
+
+const tabelaContas = `,Financeiro Stractton- 2026,,,,,,,,,
+Serviço,Valor,Frequencia,Data,Julho,Agosto,Setembro,Observação
+Contabilidade,"R$ 200,00",Mensal,10,"R$ 200,00","R$ 200,00","R$ 200,00",
+Emprestimo Nubank viagem,"R$ 923,71",2 vezes,31,-,"R$ 923,71","R$ 923,71",Emprestimo quitado
+Porta da PortoEx,"R$ 350,00",Uma vez,-,-,"R$ 350,00",-,
+Total,,,,"R$ 200,00","R$ 1.473,71","R$ 1.123,71",
+`;
+
+test('contas a pagar: um lançamento por mês, vencimento pelo dia da coluna Data', () => {
+  const r = analisarContasAPagar(tabelaContas);
+  assert.equal(r.ano, 2026);
+  assert.equal(r.registros.length, 6);
+  const cont = r.registros.filter((x) => x.servico === 'Contabilidade').map((x) => x.vencimento);
+  assert.deepEqual(cont, ['2026-07-10', '2026-08-10', '2026-09-10']);
+  assert.equal(r.avisos.filter((a) => /Total de/.test(a.texto)).length, 0);
+});
+
+test('contas a pagar: dia 31 respeita o fim do mês, parcelas numeradas e quitado pela observação', () => {
+  const r = analisarContasAPagar(tabelaContas);
+  const emp = r.registros.filter((x) => /Emprestimo/.test(x.servico));
+  assert.deepEqual(emp.map((x) => x.descricao), ['Emprestimo Nubank viagem (1/2)', 'Emprestimo Nubank viagem (2/2)']);
+  assert.deepEqual(emp.map((x) => x.vencimento), ['2026-08-31', '2026-09-30']);
+  assert.ok(emp.every((x) => x.quitado));
+  assert.equal(emp[0].categoria, 'Empréstimo');
+});
+
+test('contas a pagar: sem dia vira dia 1 com aviso; total divergente é avisado; chave é estável', () => {
+  const r = analisarContasAPagar(tabelaContas.replace('"R$ 1.473,71"', '"R$ 9,99"'));
+  assert.ok(r.avisos.some((a) => /sem dia de vencimento/.test(a.texto)));
+  assert.ok(r.avisos.some((a) => /Total de agosto/.test(a.texto)));
+  assert.equal(r.registros.find((x) => x.servico === 'Porta da PortoEx').vencimento, '2026-08-01');
+  const outra = analisarContasAPagar(tabelaContas);
+  assert.deepEqual(r.registros.map((x) => x.chave), outra.registros.map((x) => x.chave));
+});
+
+test('contas a pagar: arquivo sem a tabela devolve null', () => {
+  assert.equal(analisarContasAPagar(',Data,Cliente,Parceiro,Origem,Destino,Valor Frete\n'), null);
+});

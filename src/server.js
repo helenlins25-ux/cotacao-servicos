@@ -15,7 +15,7 @@ import * as auth from './auth.js';
 import * as storage from './storage.js';
 import * as cnpjMod from './cnpj.js';
 import * as indicadoresMod from './indicadores.js';
-import { analisarControleStractton, MAPEAMENTO_CLIENTES, normalizarTexto, baseIdentidadeHistorica } from './importacao.js';
+import { analisarControleStractton, analisarContasAPagar, MAPEAMENTO_CLIENTES, normalizarTexto, baseIdentidadeHistorica } from './importacao.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(__dirname, '..', 'public');
@@ -467,6 +467,32 @@ function dividirBuffer(buf, sep) {
   return partes;
 }
 
+// Importa as contas a pagar da planilha. pagasAte ("YYYY-MM-DD" ou ''): contas com vencimento ate essa data
+// entram como pagas; contas com "quitado" na observacao entram como pagas sempre.
+async function importarContasAPagar(registros, pagasAte) {
+  const resultado = { criadas: 0, atualizadas: 0, iguais: 0, pagas: 0, falhas: [] };
+  for (const r of registros) {
+    try {
+      const pagar = r.quitado || (pagasAte && r.vencimento <= pagasAte);
+      const dados = { ...r, pago_em: pagar ? r.vencimento : null };
+      const existente = await despesas.porChaveImportacao(r.chave);
+      if (!existente) {
+        await despesas.criarImportada(dados);
+        resultado.criadas++; if (pagar) resultado.pagas++;
+        continue;
+      }
+      const mudou = Math.abs(Number(existente.valor) - r.valor) > 0.005
+        || diaIso(existente.vencimento) !== r.vencimento
+        || String(existente.descricao) !== r.descricao
+        || String(existente.categoria || '') !== r.categoria
+        || (pagar && !existente.pago_em);
+      if (mudou) { await despesas.atualizarImportada(existente.id, dados); resultado.atualizadas++; if (pagar && !existente.pago_em) resultado.pagas++; }
+      else resultado.iguais++;
+    } catch (e) { resultado.falhas.push({ linha: r.linha, erro: e.message }); }
+  }
+  return resultado;
+}
+
 async function importarRegistrosHistoricos(registros) {
   const todosLeads = await leads.listar();
   const todosParceiros = await parceiros.listar();
@@ -824,10 +850,17 @@ async function handler(req, res) {
       try {
         let texto = arq.buffer.toString('utf8');
         if (texto.includes('\uFFFD')) texto = arq.buffer.toString('latin1');
-        const previa = analisarControleStractton(texto);
+        // A planilha pode ter as operacoes, as contas a pagar ou as duas partes
+        let previa = null, erroOperacoes = null;
+        try { previa = analisarControleStractton(texto); } catch (e) { erroOperacoes = e.message; }
+        let contas = null, erroContas = null;
+        try { contas = analisarContasAPagar(texto); } catch (e) { erroContas = e.message; }
+        if (!previa && !contas) throw new Error(erroContas || erroOperacoes);
         const id = randomBytes(24).toString('hex');
-        previasImportacao.set(id, { usuarioId: sessao.usuarioId, criadaEm: Date.now(), previa });
-        return html(res, views.paginaImportarHistorico({ previa, token: id, mapeamento: MAPEAMENTO_CLIENTES }));
+        previasImportacao.set(id, { usuarioId: sessao.usuarioId, criadaEm: Date.now(), previa, contas });
+        const hoje = agoraBrasilia();
+        const mesAnterior = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), 0)).toISOString().slice(0, 10);
+        return html(res, views.paginaImportarHistorico({ previa, contas, pagasAteSugerido: mesAnterior, token: id, mapeamento: MAPEAMENTO_CLIENTES, erro: erroContas }));
       } catch (e) {
         return html(res, views.paginaImportarHistorico({ erro: e.message, mapeamento: MAPEAMENTO_CLIENTES }), 400);
       }
@@ -837,7 +870,8 @@ async function handler(req, res) {
       const b = await lerBody(req);
       const guardada = previasImportacao.get(String(b.token || ''));
       const falha = (erro, status = 400) => html(res, views.paginaImportarHistorico({
-        previa: guardada?.previa || null, token: b.token || '', erro, mapeamento: MAPEAMENTO_CLIENTES,
+        previa: guardada?.previa || null, contas: guardada?.contas || null, pagasAteSugerido: String(b.pagas_ate || ''),
+        token: b.token || '', erro, mapeamento: MAPEAMENTO_CLIENTES,
       }), status);
       if (!guardada || guardada.usuarioId !== sessao.usuarioId) return falha('A conferência expirou. Envie o CSV novamente.', 410);
       if (b.backup !== 'sim') return falha('Baixe o backup JSON e marque a confirmação antes de importar.');
@@ -845,12 +879,18 @@ async function handler(req, res) {
       if (!auth.verificarSenha(String(b.senha || ''), (await usuarios.porEmail(sessao.email))?.senha_hash || '')) {
         return falha('Senha incorreta. Nenhum registro foi importado.', 403);
       }
-      const resultado = await importarRegistrosHistoricos(guardada.previa.registros);
+      const querOperacoes = b.importar_operacoes === 'sim' && guardada.previa;
+      const querContas = b.importar_contas === 'sim' && guardada.contas;
+      if (!querOperacoes && !querContas) return falha('Marque pelo menos uma parte para importar.');
+      const pagasAte = /^\d{4}-\d{2}-\d{2}$/.test(String(b.pagas_ate || '')) ? String(b.pagas_ate) : '';
+      const resultado = querOperacoes ? await importarRegistrosHistoricos(guardada.previa.registros) : null;
+      const contasResultado = querContas ? await importarContasAPagar(guardada.contas.registros, pagasAte) : null;
       previasImportacao.delete(String(b.token));
-      console.log(`[ADMIN] ${sessao.email} importou historico: ${resultado.criadas} criadas, ${resultado.atualizadas} atualizadas, ${resultado.duplicadas} duplicadas, ${resultado.falhas.length} falhas.`);
-      const erro = resultado.falhas.length
-        ? `${resultado.falhas.length} linha(s) falharam durante a gravação. As demais foram mantidas; envie o arquivo novamente para tentar apenas as que faltaram.` : null;
-      return html(res, views.paginaImportarHistorico({ resultado, erro, mapeamento: MAPEAMENTO_CLIENTES }), erro ? 500 : 200);
+      console.log(`[ADMIN] ${sessao.email} importou: operacoes=${resultado ? `${resultado.criadas} criadas/${resultado.atualizadas} atualizadas` : 'nao'}; contas=${contasResultado ? `${contasResultado.criadas} criadas/${contasResultado.atualizadas} atualizadas/${contasResultado.pagas} pagas` : 'nao'}.`);
+      const nFalhas = (resultado?.falhas.length || 0) + (contasResultado?.falhas.length || 0);
+      const erro = nFalhas
+        ? `${nFalhas} linha(s) falharam durante a gravação. As demais foram mantidas; envie o arquivo novamente para tentar apenas as que faltaram.` : null;
+      return html(res, views.paginaImportarHistorico({ resultado, contasResultado, erro, mapeamento: MAPEAMENTO_CLIENTES }), erro ? 500 : 200);
     }
 
     // ---- Administracao dos dados (so ADM): backup e limpeza dos dados de teste ----

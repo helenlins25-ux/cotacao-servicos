@@ -202,7 +202,7 @@ O ADM pode abrir **Administração → Importar histórico** e enviar o CSV UTF-
 - Cria leads e parceiros necessários; parceiros sem e-mail não podem receber novos convites até o e-mail ser preenchido.
 - Usa uma chave estável para não duplicar registros quando o mesmo arquivo for enviado novamente.
 - Linhas com erro ficam fora da importação e aparecem na conferência.
-- A seção de despesas e os quadros-resumo no fim da planilha não são importados nesta etapa.
+- A tabela "Financeiro Stractton - 2026" da mesma planilha é importada como **contas a pagar da empresa** (um lançamento por mês com valor; pagas até a data escolhida; "quitado" na observação entra como pago). Os quadros-resumo não são importados.
 
 ---
 

@@ -332,3 +332,109 @@ export function analisarControleStractton(texto) {
 }
 
 export const MAPEAMENTO_CLIENTES = [...CLIENTES.entries()].map(([chave, [cliente, comercial]]) => ({ chave, cliente, comercial }));
+
+// ---------------------------------------------------------------------------
+// Contas a pagar da empresa: secao "Financeiro Stractton - 2026" da mesma planilha.
+// Layout: Servico | Valor | Frequencia | Data (dia do vencimento) | Julho ... Dezembro | Observacao
+// Cada celula de mes com valor vira UMA conta a pagar (vencimento = dia da coluna Data, naquele mes).
+// ---------------------------------------------------------------------------
+const MESES_NOME = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+const CATEGORIAS_CONTAS = [
+  [/contabilidade.*(inss|prolabore)|inss|prolabore|pro labore/, 'Salários / Encargos'],
+  [/contabilidade|contador/, 'Contador'],
+  [/dominio|e mail|email|internet|telefone/, 'Internet / Telefone'],
+  [/simples|imposto|das\b|darf/, 'Impostos'],
+  [/aluguel/, 'Aluguel'],
+  [/emprestimo/, 'Empréstimo'],
+  [/viagem|pedagio|estacionamento|airbnb|multa|portoex|cartao de credito/, 'Viagem'],
+];
+const categoriaDaConta = (nome) => {
+  const n = normalizarTexto(nome);
+  for (const [re, cat] of CATEGORIAS_CONTAS) if (re.test(n)) return cat;
+  return 'Outros';
+};
+
+const ultimoDiaDoMes = (ano, mes) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+
+export function analisarContasAPagar(texto) {
+  let linhas = null, h = -1;
+  for (const delim of [',', ';', '\t']) {
+    const tentativa = interpretarCsv(texto, delim);
+    const achou = tentativa.findIndex((r) => {
+      const n = r.map(normalizarTexto);
+      return n.includes('servico') && n.includes('frequencia') && n.some((x) => MESES_NOME.includes(x));
+    });
+    if (achou >= 0) { linhas = tentativa; h = achou; break; }
+  }
+  if (h < 0) return null; // arquivo sem a secao de contas a pagar
+
+  // Ano: vem do titulo "Financeiro Stractton - 2026" logo acima do cabecalho
+  let ano = null;
+  for (let i = h; i >= Math.max(0, h - 4) && !ano; i--) {
+    const t = normalizarTexto(linhas[i].join(' '));
+    if (t.includes('financeiro')) ano = Number((t.match(/\b(20\d\d)\b/) || [])[1]) || null;
+  }
+  if (!ano) throw new Error('Não encontrei o ano no título “Financeiro Stractton - 2026” acima da tabela de contas a pagar.');
+
+  const cab = linhas[h].map(normalizarTexto);
+  const col = {
+    servico: cab.indexOf('servico'), freq: cab.indexOf('frequencia'), data: cab.indexOf('data'),
+    obs: cab.findIndex((x) => x.startsWith('observ')),
+  };
+  const mesesCols = cab.map((x, i) => ({ i, mes: MESES_NOME.indexOf(x) + 1 })).filter((m) => m.mes > 0);
+
+  const registros = [], avisos = [], erros = [];
+  const somaPorMes = new Map(); let totalLinha = null;
+  for (let i = h + 1; i < linhas.length; i++) {
+    const row = linhas[i];
+    const primeira = normalizarTexto(row[col.servico]);
+    if (!row.some((x) => String(x).trim())) { if (registros.length || somaPorMes.size) break; continue; }
+    if (primeira === 'total') { totalLinha = row; break; }
+    if (!primeira) continue;
+
+    const servico = String(row[col.servico]).replace(/\s+/g, ' ').trim();
+    const freqTxt = normalizarTexto(row[col.freq]);
+    const obs = col.obs >= 0 ? String(row[col.obs] ?? '').trim() : '';
+    const diaTxt = String(row[col.data] ?? '').trim();
+    let dia = /^\d{1,2}$/.test(diaTxt) ? Number(diaTxt) : null;
+    if (!dia || dia < 1 || dia > 31) {
+      avisos.push({ linha: i + 1, texto: `“${servico}” sem dia de vencimento válido (“${diaTxt || 'vazio'}”); será usado o dia 1 de cada mês.` });
+      dia = 1;
+    }
+    const celulas = mesesCols.map((m) => ({ mes: m.mes, valor: numeroMonetario(row[m.i]) })).filter((c) => c.valor != null && c.valor > 0);
+    if (!celulas.length) { avisos.push({ linha: i + 1, texto: `“${servico}” não tem valor em nenhum mês e foi ignorada.` }); continue; }
+
+    const nVezes = Number((freqTxt.match(/(\d+)\s*vez/) || [])[1]) || 0;
+    if (nVezes && nVezes !== celulas.length) avisos.push({ linha: i + 1, texto: `“${servico}” indica ${nVezes} vezes, mas há ${celulas.length} mês(es) com valor. Serão importados os meses preenchidos.` });
+    const quitado = /quitad/.test(normalizarTexto(obs));
+    celulas.forEach((c, idx) => {
+      const diaReal = Math.min(dia, ultimoDiaDoMes(ano, c.mes));
+      const vencimento = `${ano}-${String(c.mes).padStart(2, '0')}-${String(diaReal).padStart(2, '0')}`;
+      const descricao = nVezes > 1 ? `${servico} (${idx + 1}/${celulas.length})` : servico;
+      registros.push({
+        linha: i + 1, servico, descricao, categoria: categoriaDaConta(servico), valor: c.valor, vencimento, mes: c.mes,
+        quitado, observacao: obs,
+        chave: createHash('sha256').update(`conta|${normalizarTexto(servico)}|${ano}-${c.mes}`).digest('hex'),
+      });
+      somaPorMes.set(c.mes, (somaPorMes.get(c.mes) || 0) + c.valor);
+    });
+  }
+  if (!registros.length) throw new Error('A tabela de contas a pagar foi encontrada, mas nenhuma linha tem valor.');
+
+  // Confere com a linha "Total" da planilha (detecta valor lido errado)
+  const totaisPlanilha = [];
+  if (totalLinha) {
+    for (const m of mesesCols) {
+      const t = numeroMonetario(totalLinha[m.i]);
+      const calc = Math.round((somaPorMes.get(m.mes) || 0) * 100) / 100;
+      if (t != null) totaisPlanilha.push({ mes: m.mes, planilha: t, calculado: calc });
+      if (t != null && Math.abs(t - calc) > 0.02) avisos.push({ linha: 0, texto: `Total de ${MESES_NOME[m.mes - 1]}: a planilha mostra ${t.toFixed(2)} e a soma das linhas lidas é ${calc.toFixed(2)}. Confira antes de importar.` });
+    }
+  }
+  const porMes = [...somaPorMes.entries()].sort((a, b) => a[0] - b[0]).map(([mes, total]) => ({ mes, nome: MESES_NOME[mes - 1], total: Math.round(total * 100) / 100 }));
+  return {
+    ano, registros, avisos, erros, porMes, totaisPlanilha,
+    resumo: { encontradas: registros.length, total: Math.round(registros.reduce((s, r) => s + r.valor, 0) * 100) / 100, avisos: avisos.length, quitadas: registros.filter((r) => r.quitado).length },
+  };
+}
