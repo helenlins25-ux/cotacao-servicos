@@ -149,6 +149,9 @@ export async function inicializarBanco() {
       criado_em  TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // Contas importadas da planilha: chave estavel evita duplicar ao reenviar o arquivo
+  await query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS chave_importacao TEXT`);
+  await query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_despesas_chave_importacao ON despesas(chave_importacao)`);
   // Dados cadastrais do lead consultados pelo CNPJ (Receita Federal)
   for (const col of ['cnpj', 'razao_social', 'endereco', 'atividade', 'situacao_cadastral']) {
     await query(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS ${col} TEXT`);
@@ -254,6 +257,18 @@ export const despesas = {
   marcarPaga: async (id, pago_em) =>
     (await query('UPDATE despesas SET pago_em = $2 WHERE id = $1 RETURNING *', [Number(id), pago_em || null])).rows[0],
   excluir: async (id) => { await query('DELETE FROM despesas WHERE id = $1', [Number(id)]); },
+  porChaveImportacao: async (chave) => (await query('SELECT * FROM despesas WHERE chave_importacao = $1', [chave])).rows[0],
+  criarImportada: async (d) =>
+    (await query(
+      'INSERT INTO despesas (descricao, categoria, valor, vencimento, pago_em, chave_importacao) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
+      [d.descricao, d.categoria || null, d.valor, d.vencimento, d.pago_em || null, d.chave]
+    )).rows[0],
+  // Atualiza valor/vencimento/categoria; so ACRESCENTA pagamento (nunca desfaz um pagamento ja marcado)
+  atualizarImportada: async (id, d) =>
+    (await query(
+      'UPDATE despesas SET descricao = $2, categoria = $3, valor = $4, vencimento = $5, pago_em = COALESCE(pago_em, $6) WHERE id = $1 RETURNING *',
+      [Number(id), d.descricao, d.categoria || null, d.valor, d.vencimento, d.pago_em || null]
+    )).rows[0],
 };
 
 // ---------- Leads ----------

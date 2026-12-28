@@ -1619,7 +1619,7 @@ export function paginaSolicitacaoDetalhe(s, { lead, cotacao, aviso }) {
 
 
 // ---------------- ADMIN: IMPORTACAO DO HISTORICO (so ADM) ----------------
-export function paginaImportarHistorico({ previa = null, token = '', erro = null, resultado = null, mapeamento = [] } = {}) {
+export function paginaImportarHistorico({ previa = null, contas = null, pagasAteSugerido = '', token = '', erro = null, resultado = null, contasResultado = null, mapeamento = [] } = {}) {
   const resumo = previa?.resumo;
   const moedaOuTraco = (v) => v == null ? '<span class="muted">—</span>' : fmtMoeda(v);
   const linhas = (previa?.registros || []).slice(0, 60).map((r) => `
@@ -1634,14 +1634,35 @@ export function paginaImportarHistorico({ previa = null, token = '', erro = null
   const erros = (previa?.erros || []).slice(0, 100).map((e) => `<li><strong>Linha ${e.linha}:</strong> ${esc(e.texto)}<br><span class="muted">${esc(e.dados)}</span></li>`).join('');
   const avisos = (previa?.avisos || []).slice(0, 100).map((a) => `<li><strong>Linha ${a.linha}:</strong> ${esc(a.texto)}</li>`).join('');
   const mapa = mapeamento.map((m) => `<tr><td>${esc(m.cliente)}</td><td>${esc(m.comercial)}</td></tr>`).join('');
-  const blocoResultado = resultado ? `
-    <div class="ok"><strong>✅ Importação concluída.</strong><br>
-      ${resultado.criadas} operações criadas · ${resultado.canceladas} canceladas preservadas · ${resultado.duplicadas} duplicadas ignoradas
-      ${resultado.atualizadas ? ` · ${resultado.atualizadas} operações existentes atualizadas com os dados financeiros completos` : ''}.
+  const blocoResultado = (resultado || contasResultado) ? `
+    <div class="ok"><strong>✅ Importação concluída.</strong>
+      ${resultado ? `<br>Operações: ${resultado.criadas} criadas · ${resultado.canceladas} canceladas preservadas · ${resultado.duplicadas} duplicadas ignoradas
+      ${resultado.atualizadas ? ` · ${resultado.atualizadas} existentes atualizadas com os dados financeiros completos` : ''}.` : ''}
+      ${contasResultado ? `<br>Contas a pagar: ${contasResultado.criadas} criadas · ${contasResultado.pagas} marcadas como pagas · ${contasResultado.atualizadas} atualizadas · ${contasResultado.iguais} sem alteração. <a href="/financeiro/contas">Ver contas a pagar</a>` : ''}
     </div><br>` : '';
-  const blocoPrevia = previa ? `
+  const avisosContas = (contas?.avisos || []).map((a) => `<li>${a.linha ? `<strong>Linha ${a.linha}:</strong> ` : ''}${esc(a.texto)}</li>`).join('');
+  const linhasContas = (contas?.registros || []).map((r) => `
+    <tr><td>${fmtDataSimples(r.vencimento)}</td><td><strong>${esc(r.descricao)}</strong><br><span class="muted">${esc(r.categoria)}${r.observacao ? ' · ' + esc(r.observacao) : ''}</span></td>
+    <td>${fmtMoeda(r.valor)}</td><td>${r.quitado ? '<span class="tag fechada">Quitado na planilha</span>' : '<span class="muted">—</span>'}</td></tr>`).join('');
+  const resumoMeses = (contas?.porMes || []).map((m) => `<span class="tag aberta" style="margin:0 6px 6px 0">${esc(m.nome)}: ${fmtMoeda(m.total)}</span>`).join('');
+  const blocoContas = contas ? `
     <div class="card">
-      <h2 style="margin-top:0">2. Conferência antes de gravar</h2>
+      <h2 style="margin-top:0">Contas a pagar da empresa — ${contas.ano}</h2>
+      <div class="kpis">
+        <div class="kpi verd"><div class="n">${contas.resumo.encontradas}</div><div class="l">Contas prontas para importar</div></div>
+        <div class="kpi roxo"><div class="n">${fmtMoeda(contas.resumo.total)}</div><div class="l">Total das contas</div></div>
+        <div class="kpi"><div class="n">${contas.resumo.quitadas}</div><div class="l">Já quitadas na planilha</div></div>
+      </div>
+      <p style="margin:14px 0 6px"><strong>Total por mês:</strong></p><div>${resumoMeses}</div>
+      ${avisosContas ? `<div style="background:#fff7ed;border:1px solid #fed7aa;padding:12px;border-radius:8px;margin-top:12px"><strong>Avisos:</strong><ul>${avisosContas}</ul></div>` : ''}
+      <div class="tabela-wrap" style="margin-top:16px"><table>
+        <thead><tr><th>Vencimento</th><th>Conta</th><th>Valor</th><th>Situação na planilha</th></tr></thead>
+        <tbody>${linhasContas}</tbody>
+      </table></div>
+    </div>` : '';
+  const blocoOperacoes = previa ? `
+    <div class="card">
+      <h2 style="margin-top:0">Operações (fretes)</h2>
       <div class="kpis">
         <div class="kpi verd"><div class="n">${resumo.encontradas}</div><div class="l">Prontas para importar</div></div>
         <div class="kpi amar"><div class="n">${resumo.erros}</div><div class="l">Com erro (não serão importadas)</div></div>
@@ -1654,18 +1675,29 @@ export function paginaImportarHistorico({ previa = null, token = '', erro = null
         <tbody>${linhas || '<tr><td colspan="11">Nenhuma linha válida.</td></tr>'}</tbody>
       </table></div>
       ${resumo.encontradas > 60 ? '<p class="muted">Mostrando as primeiras 60 operações. Todas as linhas válidas serão importadas.</p>' : ''}
-    </div>
+    </div>` : '';
+  const blocoPrevia = (previa || contas) ? `
+    <h2 style="margin:6px 0 12px">2. Conferência antes de gravar</h2>
+    ${blocoOperacoes}
+    ${blocoContas}
     <div class="card">
       <h2 style="margin-top:0">3. Confirmar a importação</h2>
-      <p class="muted">“Pago” será marcado como recebido na data da operação. O pagamento do Profit do parceiro ficará pendente até ser confirmado. Registros cancelados ficam no histórico e não entram no faturamento.</p>
+      <p class="muted">Operações: “Pago” será marcado como recebido na data da operação; o pagamento do Profit do parceiro fica pendente. Registros cancelados ficam no histórico e não entram no faturamento.</p>
       <form method="post" action="/admin/importar/confirmar" onsubmit="return confirm('Importar os registros conferidos para o sistema?');">
         <input type="hidden" name="token" value="${esc(token)}">
+        ${previa ? `<label class="check"><input type="checkbox" name="importar_operacoes" value="sim" checked> Importar as ${resumo.encontradas} operações (fretes)</label>` : ''}
+        ${contas ? `<label class="check"><input type="checkbox" name="importar_contas" value="sim" checked> Importar as ${contas.resumo.encontradas} contas a pagar</label>
+        <div style="margin:4px 0 10px 26px;max-width:420px">
+          <label>Marcar como PAGAS as contas com vencimento até</label>
+          <input type="date" name="pagas_ate" value="${esc(pagasAteSugerido)}">
+          <p class="muted" style="margin:6px 0 0">Sugestão: o fim do mês passado. Contas “quitadas” na planilha entram como pagas sempre. Apague a data para importar tudo como “a pagar”.</p>
+        </div>` : ''}
         <label class="check"><input type="checkbox" name="backup" value="sim" required> Confirmo que baixei e guardei o backup JSON antes da importação.</label>
         <div class="row">
           <div><label>Digite <strong>IMPORTAR</strong></label><input name="confirmacao" autocomplete="off" placeholder="IMPORTAR" required></div>
           <div><label>Sua senha</label><input name="senha" type="password" autocomplete="current-password" required></div>
         </div>
-        <br><button type="submit" ${resumo.encontradas ? '' : 'disabled'}>📥 Importar ${resumo.encontradas} operações</button>
+        <br><button type="submit">📥 Importar selecionados</button>
       </form>
     </div>` : '';
 
@@ -1688,7 +1720,7 @@ export function paginaImportarHistorico({ previa = null, token = '', erro = null
     <details class="card"><summary style="cursor:pointer;font-weight:700">Comerciais definidos por cliente</summary>
       <div class="tabela-wrap" style="margin-top:12px"><table><thead><tr><th>Cliente</th><th>Comercial</th></tr></thead><tbody>${mapa}</tbody></table></div>
     </details>
-    <p class="muted">A seção “Financeiro Stractton” e os quadros de totais no fim da planilha não são importados nesta etapa. As colunas Valor Frete, frete sem Profit, valor após 2%, Profit total, Profit Stractton e Profit do parceiro são preservadas nas operações históricas.</p>
+    <p class="muted">A mesma planilha pode trazer as operações (fretes) e a tabela “Financeiro Stractton” (contas a pagar da empresa). Reenviar o arquivo não duplica nada: contas e operações já importadas são apenas atualizadas.</p>
   `);
 }
 
