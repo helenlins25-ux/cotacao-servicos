@@ -5,6 +5,14 @@ import { analisarControleStractton, interpretarCsv } from '../src/importacao.js'
 const cab = 'data,Cliente,Parceiro,Origem,UF,Destino,UF,Seviço,Veiculo,Frete abalog,Valor Frete,%,Profit - Parceiro,Satatus,Observação';
 const csv = (...linhas) => `,,,Controle Stractton - 2026\n${cab}\n${linhas.join('\n')}\n,Financeiro Stractton- 2026\n`;
 
+test('aceita CSV do Excel separado por ponto e vírgula', () => {
+  const texto = `;;;Controle Stractton - 2026\ndata;Cliente;Parceiro;Origem;UF;Destino;UF;Serviço;Veiculo;Frete abalog;Valor Frete;%;Profit - Parceiro;Status\n46086;Embravision;ELO;Suape;PE;Santa Rita;PB;Transporte;CNTR;;4100;2;600;Pago\n`;
+  const r = analisarControleStractton(texto);
+  assert.equal(r.registros.length, 1);
+  assert.equal(r.registros[0].valorFrete, 4100);
+  assert.equal(r.registros[0].percentual, 0.02);
+});
+
 test('interpreta aspas, virgulas e quebras do CSV', () => {
   assert.deepEqual(interpretarCsv('a,"b,b","c""d"\r\n'), [['a', 'b,b', 'c"d']]);
 });
