@@ -197,11 +197,12 @@ O ADM pode abrir **Administração → Importar histórico** e enviar o CSV UTF-
 
 - Converte datas numéricas do Excel e valores em reais.
 - Aplica o comercial definido para cada cliente.
-- Preserva o percentual de cada operação e mantém cancelamentos fora do faturamento.
+- Preserva o percentual e os valores de cada operação: Valor Frete, frete sem Profit, valor após 2%, Profit total, Profit Stractton e Profit do parceiro.
+- Usa o comercial informado em cada linha e reduz os nomes completos para Carlos, Everton ou Tiago.
 - Cria leads e parceiros necessários; parceiros sem e-mail não podem receber novos convites até o e-mail ser preenchido.
 - Usa uma chave estável para não duplicar registros quando o mesmo arquivo for enviado novamente.
 - Linhas com erro ficam fora da importação e aparecem na conferência.
-- A seção de despesas/resumos e o Profit Stractton não são importados nesta etapa.
+- A seção de despesas e os quadros-resumo no fim da planilha não são importados nesta etapa.
 
 ---
 

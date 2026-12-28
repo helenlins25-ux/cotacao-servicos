@@ -25,14 +25,20 @@ const CLIENTES = new Map([
   ['cennabras', ['Cennabras', 'Tiago']],
   ['grizzin', ['Grizzin', 'Everton']],
   ['grizzibn', ['Grizzin', 'Everton']],
-  ['multivisao', ['Multivisão', 'Everton']],
+  ['multivisao', ['Multivisão', 'Tiago']],
   ['axport', ['Axport', 'Everton']],
   ['cometa', ['Cometa', 'Everton']],
   ['brancotex', ['Brancotex', 'Everton']],
   ['brascase', ['Brascase', 'Everton']],
-  ['fise', ['Fise', 'Everton']],
+  ['fise', ['Fise', 'Tiago']],
   ['diretto', ['Diretto', 'Everton']],
   ['hidrometer', ['Hidrometer', 'Everton']],
+]);
+
+const COMERCIAIS_ARQUIVO = new Map([
+  ['carlos', 'Carlos'], ['carlos costa', 'Carlos'],
+  ['everton', 'Everton'], ['everton prazeres', 'Everton'],
+  ['tiago', 'Tiago'], ['tiago santana', 'Tiago'],
 ]);
 
 const PARCEIROS_ALIAS = new Map([
@@ -139,17 +145,24 @@ const cidadeUf = (cidade, uf) => {
 };
 
 function cancelada(row) {
-  const texto = normalizarTexto([row.status, row.valorFreteRaw, row.profitParceiroRaw, row.observacoes].join(' '));
+  const texto = normalizarTexto([row.status, row.valorFreteRaw, row.valorClienteRaw, row.profitParceiroRaw, row.observacoes].join(' '));
   return /cancel|fake news|carga perdida/.test(texto);
 }
 
-function chaveEstavel(r) {
-  // Profit Stractton fica fora da chave porque será enviado depois e deve atualizar a mesma operação.
-  // Os demais campos financeiros entram para não confundir duas operações logisticamente iguais.
-  const partes = [r.data, r.cliente, r.parceiro, r.origem, r.destino, r.servico, r.veiculo, r.valorFrete,
-    r.percentual, r.profitParceiro, r.statusOriginal, r.observacoesOriginais]
-    .map((v) => normalizarTexto(v));
-  return createHash('sha256').update(partes.join('|')).digest('hex');
+export function baseIdentidadeHistorica(r) {
+  return [r.data, r.cliente, r.parceiro, r.origem, r.destino, r.servico, r.veiculo]
+    .map((v) => normalizarTexto(v)).join('|');
+}
+
+export function chaveIdentidadeHistorica(r, ocorrencia = 1) {
+  return createHash('sha256').update(`${baseIdentidadeHistorica(r)}|${ocorrencia}`).digest('hex');
+}
+
+function assinaturaExata(r) {
+  const partes = [baseIdentidadeHistorica(r), r.comercial, r.valorFrete, r.valorFreteCliente,
+    r.valorFreteAposPercentual, r.percentual, r.profitTotal, r.profitStractton, r.profitParceiro,
+    r.statusOriginal, r.observacoesOriginais];
+  return createHash('sha256').update(partes.map((v) => normalizarTexto(v)).join('|')).digest('hex');
 }
 
 function localizarCabecalho(linhas) {
@@ -177,14 +190,18 @@ export function analisarControleStractton(texto) {
   const idx = {
     data: achar(cab, (x) => x === 'data'),
     cliente: achar(cab, (x) => x === 'cliente'),
+    comercial: achar(cab, (x) => x === 'comercial'),
     parceiro: achar(cab, (x) => x === 'parceiro'),
     origem: achar(cab, (x) => x === 'origem'),
     destino: achar(cab, (x) => x === 'destino'),
     servico: achar(cab, (x) => x === 'sevico' || x === 'servico'),
     veiculo: achar(cab, (x) => x === 'veiculo'),
     valorFrete: achar(cab, (x) => x === 'valor frete'),
+    valorSemProfit: achar(cab, (x) => x.includes('frete sem') && x.includes('profit')),
+    valorAposPercentual: cabRaw.findIndex((x, i) => /^(0[,.]0?2|2%)$/.test(x.replace(/\s/g, '')) || cab[i].includes('frete apos percentual')),
     perc: cabRaw.findIndex((x, i) => x === '%' || cab[i] === 'percentual'),
-    profitParceiro: achar(cab, (x) => x.includes('profit') && x.includes('parceiro')),
+    profitTotal: achar(cab, (x) => x.includes('profit') && x.includes('total')),
+    profitParceiro: achar(cab, (x) => x.includes('profit') && (x.includes('parceiro') || x.includes('parcero'))),
     profitStractton: achar(cab, (x) => x.includes('profit') && x.includes('stractton')),
     status: achar(cab, (x) => x === 'status' || x === 'satatus'),
   };
@@ -196,7 +213,7 @@ export function analisarControleStractton(texto) {
   idx.ufDestino = ufs.find((i) => i > idx.destino) ?? -1;
 
   const registros = [], erros = [], avisos = [];
-  const chaves = new Set();
+  const assinaturas = new Set(), ocorrencias = new Map();
   let duplicadasArquivo = 0, ignoradas = 0;
   for (let i = h + 1; i < linhas.length; i++) {
     const row = linhas[i];
@@ -206,17 +223,37 @@ export function analisarControleStractton(texto) {
 
     const get = (k) => idx[k] >= 0 ? String(row[idx[k]] ?? '').trim() : '';
     const data = dataExcel(get('data'));
-    const clienteInfo = CLIENTES.get(normalizarTexto(get('cliente')));
+    const clienteRaw = get('cliente');
+    const clienteInfo = CLIENTES.get(normalizarTexto(clienteRaw));
+    const comercialRaw = get('comercial');
+    const comercialArquivo = COMERCIAIS_ARQUIVO.get(normalizarTexto(comercialRaw));
+    const cliente = clienteInfo?.[0] || clienteRaw.replace(/\s+/g, ' ').trim();
+    const comercial = comercialArquivo || clienteInfo?.[1] || '';
     const pRaw = get('parceiro');
     const parceiro = PARCEIROS_ALIAS.get(normalizarTexto(pRaw)) || pRaw.replace(/\s+/g, ' ').trim();
-    const valorFreteRaw = get('valorFrete');
+    const formatoCompleto = idx.valorSemProfit >= 0;
+    const valorClienteRaw = get('valorFrete');
+    const valorFreteRaw = formatoCompleto ? get('valorSemProfit') : valorClienteRaw;
+    const valorAposRaw = get('valorAposPercentual');
+    const profitTotalRaw = get('profitTotal');
     const profitParceiroRaw = get('profitParceiro');
     const status = get('status');
-    const extras = row.slice(Math.max(idx.status, idx.profitStractton) + 1).map((x) => String(x).trim()).filter(Boolean).join(' | ');
-    const base = { status, valorFreteRaw, profitParceiroRaw, observacoes: extras };
+    const ultimaColuna = Math.max(...Object.values(idx));
+    const extras = row.slice(ultimaColuna + 1).map((x) => String(x).trim()).filter(Boolean).join(' | ');
+    const base = { status, valorFreteRaw, valorClienteRaw, profitParceiroRaw, observacoes: extras };
     const ehCancelada = cancelada(base);
-    const valorFrete = numeroMonetario(valorFreteRaw);
-    const pct = percentual(get('perc'));
+    const valorClienteNumero = numeroMonetario(valorClienteRaw);
+    const valorFreteNumero = numeroMonetario(valorFreteRaw);
+    const valorAposNumero = numeroMonetario(valorAposRaw);
+    const profitTotalNumero = numeroMonetario(profitTotalRaw);
+    const valorClienteInformado = valorClienteRaw !== '' && valorClienteNumero != null;
+    const valorFreteInformado = valorFreteRaw !== '' && valorFreteNumero != null;
+    const statusInformado = status.trim() !== '';
+    const observacoesInformadas = statusInformado || extras.trim() !== '';
+    // Na planilha completa, o cabeçalho "0.02" identifica o valor líquido após a taxa; a taxa é 2%.
+    const pct = idx.perc >= 0 ? percentual(get('perc'))
+      : idx.valorAposPercentual >= 0 ? { valor: 0.02, informado: true }
+        : { valor: 0, informado: false };
     const profitParceiroNumero = numeroMonetario(profitParceiroRaw);
     const profitParceiro = profitParceiroNumero ?? 0;
     const profitStrRaw = get('profitStractton');
@@ -224,12 +261,17 @@ export function analisarControleStractton(texto) {
     const profitStractton = profitStracttonNumero ?? 0;
     const problemas = [];
     if (!data) problemas.push(`data inválida: “${get('data')}”`);
-    if (!clienteInfo) problemas.push(`cliente sem comercial definido: “${get('cliente')}”`);
+    if (!cliente) problemas.push('cliente não informado');
+    if (comercialRaw && !comercialArquivo) problemas.push(`comercial inválido: “${comercialRaw}”`);
+    if (!comercial) problemas.push(`cliente sem comercial definido: “${clienteRaw}”`);
     if (!parceiro || parceiro === '-') problemas.push('parceiro não informado');
-    if (!ehCancelada && !(valorFrete > 0)) problemas.push(`valor do frete inválido: “${valorFreteRaw || 'vazio'}”`);
-    if (profitParceiroNumero != null && profitParceiroNumero < 0) problemas.push(`Profit do parceiro não pode ser negativo: “${profitParceiroRaw}”`);
-    if (profitStrRaw && profitStrRaw !== '-' && profitStracttonNumero == null) problemas.push(`Profit Stractton inválido: “${profitStrRaw}”`);
-    if (profitStracttonNumero != null && profitStracttonNumero < 0) problemas.push(`Profit Stractton não pode ser negativo: “${profitStrRaw}”`);
+    if (!ehCancelada && valorFreteRaw && (valorFreteNumero == null || valorFreteNumero < 0)) problemas.push(`valor do frete sem Profit inválido: “${valorFreteRaw}”`);
+    if (!ehCancelada && formatoCompleto && valorClienteRaw && (valorClienteNumero == null || valorClienteNumero < 0)) problemas.push(`Valor Frete inválido: “${valorClienteRaw}”`);
+    if (!ehCancelada && valorAposRaw && valorAposNumero == null) problemas.push(`valor após percentual inválido: “${valorAposRaw}”`);
+    if (!ehCancelada && profitTotalRaw && profitTotalNumero == null) problemas.push(`Profit total inválido: “${profitTotalRaw}”`);
+    if (!ehCancelada && profitParceiroNumero != null && profitParceiroNumero < 0) problemas.push(`Profit do parceiro não pode ser negativo: “${profitParceiroRaw}”`);
+    if (!ehCancelada && profitStrRaw && profitStrRaw !== '-' && profitStracttonNumero == null) problemas.push(`Profit Stractton inválido: “${profitStrRaw}”`);
+    if (!ehCancelada && profitStracttonNumero != null && profitStracttonNumero < 0) problemas.push(`Profit Stractton não pode ser negativo: “${profitStrRaw}”`);
     if (pct.erro && !ehCancelada) problemas.push(pct.erro);
     if (problemas.length) {
       erros.push({ linha: i + 1, texto: problemas.join('; '), dados: row.slice(0, 15).join(' | ') });
@@ -247,21 +289,42 @@ export function analisarControleStractton(texto) {
     ].filter(Boolean).join('\n');
     const r = {
       linha: i + 1, data,
-      cliente: clienteInfo[0], comercial: clienteInfo[1], parceiro,
+      cliente, comercial, parceiro,
       origem: cidadeUf(get('origem'), idx.ufOrigem >= 0 ? row[idx.ufOrigem] : ''),
       destino: cidadeUf(get('destino'), idx.ufDestino >= 0 ? row[idx.ufDestino] : ''),
-      servico, veiculo, valorFrete: valorFrete || 0,
+      servico, veiculo, formatoCompleto,
+      valorFrete: valorFreteNumero, valorFreteInformado,
+      valorFreteCliente: valorClienteNumero, valorClienteInformado,
+      valorFreteSemProfit: formatoCompleto ? valorFreteNumero : null,
+      valorFreteAposPercentual: valorAposNumero,
+      profitTotal: profitTotalNumero,
       percentual: pct.erro ? 0 : pct.valor, percentualInformado: pct.erro ? false : pct.informado,
-      profitParceiro, profitStractton, profitStracttonInformado: Boolean(profitStrRaw && profitStracttonNumero != null),
-      statusOriginal: status || 'Não informado', observacoesOriginais: extras,
+      profitParceiro, profitParceiroInformado: Boolean(profitParceiroRaw && profitParceiroNumero != null),
+      profitStractton, profitStracttonInformado: Boolean(profitStrRaw && profitStracttonNumero != null),
+      statusOriginal: status || 'Não informado', statusInformado, observacoesOriginais: extras, observacoesInformadas,
       recebido: normalizarTexto(status) === 'pago', cancelada: ehCancelada,
       observacoes,
     };
-    r.chave = chaveEstavel(r);
-    if (chaves.has(r.chave)) { duplicadasArquivo++; continue; }
-    chaves.add(r.chave);
+    const assinatura = assinaturaExata(r);
+    if (assinaturas.has(assinatura)) { duplicadasArquivo++; continue; }
+    assinaturas.add(assinatura);
+    const baseIdentidade = baseIdentidadeHistorica(r);
+    const ocorrencia = (ocorrencias.get(baseIdentidade) || 0) + 1;
+    ocorrencias.set(baseIdentidade, ocorrencia);
+    r.chave = chaveIdentidadeHistorica(r, ocorrencia);
     if (get('destino').trim() === '') avisos.push({ linha: i + 1, texto: 'Destino vazio; será gravado como “Não informado”.' });
     if (!ehCancelada && profitParceiroRaw && profitParceiro === 0 && !/^[-0]+([,.]0+)?$/.test(profitParceiroRaw)) avisos.push({ linha: i + 1, texto: `Profit do parceiro não reconhecido (“${profitParceiroRaw}”); será R$ 0,00.` });
+    if (!ehCancelada && formatoCompleto && profitTotalNumero != null) {
+      const somaProfits = profitStractton + profitParceiro;
+      if (Math.abs(profitTotalNumero - somaProfits) > 0.02) avisos.push({ linha: i + 1, texto: `Profit total (${profitTotalNumero}) difere da soma Stractton + parceiro (${somaProfits}). Os valores da planilha serão preservados.` });
+      if (valorClienteNumero != null && valorFreteNumero != null && Math.abs((valorClienteNumero - valorFreteNumero) - profitTotalNumero) > 0.02) {
+        avisos.push({ linha: i + 1, texto: 'Valor Frete menos frete sem Profit difere do Profit total. Confira esta operação na prévia.' });
+      }
+    }
+    if (!ehCancelada && formatoCompleto && valorAposNumero != null && valorFreteNumero != null) {
+      const esperado = valorFreteNumero * (1 - Number(r.percentual || 0));
+      if (Math.abs(valorAposNumero - esperado) > 0.02) avisos.push({ linha: i + 1, texto: 'A coluna de valor após 2% não confere com o frete sem Profit. O valor original será preservado.' });
+    }
     registros.push(r);
   }
   if (!registros.length && !erros.length) throw new Error('Nenhuma operação foi encontrada abaixo do cabeçalho.');
