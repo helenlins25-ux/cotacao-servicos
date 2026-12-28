@@ -43,10 +43,15 @@ function layout(title, body, externo = false) {
       + item('/parceiros', '🤝', 'Parceiros', /^\/parceiros/);
   const ehAdm = _usuarioAtual && _usuarioAtual.perfil === 'adm';
   const inicial = String(_usuarioAtual?.nome || '?').trim().charAt(0).toUpperCase() || '?';
-  const rodapeLateral = `
-        ${_usuarioAtual ? `<div class="usuario" title="${esc(_usuarioAtual.nome)} · ${ehAdm ? 'Administrador' : 'Comercial'}"><div class="avatar">${esc(inicial)}</div><div class="u-txt"><strong>${esc(_usuarioAtual.nome)}</strong><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div></div>` : ''}
-        ${ehAdm ? `<div class="rodape-titulo">Administração</div>${item('/usuarios', '👥', 'Usuários', /^\/usuarios/)}${item('/admin/importar', '📥', 'Importar histórico', /^\/admin\/importar/)}${item('/admin/dados', '🧹', 'Limpar dados', /^\/admin\/dados/)}` : ''}
-        ${_usuarioAtual ? `<div class="rodape-acoes"><a href="/minha-senha" class="${/^\/minha-senha/.test(caminho) ? 'ativo' : ''}" title="Minha senha"><span class="acao-ico">🔑</span><span class="acao-text">Minha senha</span></a><a href="/logout" title="Sair"><span class="acao-ico">🚪</span><span class="acao-text">Sair</span></a></div>` : ''}`;
+  const opcoesAdministracao = ehAdm
+    ? `<div class="rodape-titulo">Administração</div>${item('/usuarios', '👥', 'Usuários', /^\/usuarios/)}${item('/admin/importar', '📥', 'Importar histórico', /^\/admin\/importar/)}${item('/admin/dados', '🧹', 'Limpar dados', /^\/admin\/dados/)}` : '';
+  const acoesConta = _usuarioAtual
+    ? `<div class="rodape-acoes"><a href="/minha-senha" class="${/^\/minha-senha/.test(caminho) ? 'ativo' : ''}" title="Minha senha"><span class="acao-ico">🔑</span><span class="acao-text">Minha senha</span></a><a href="/logout" title="Sair"><span class="acao-ico">🚪</span><span class="acao-text">Sair</span></a></div>` : '';
+  const rodapeLateral = _usuarioAtual ? `
+        <button type="button" class="usuario" onclick="toggleUserOptions(this)" aria-expanded="false" aria-controls="opcoes-usuario" title="Abrir opções de ${esc(_usuarioAtual.nome)}">
+          <div class="avatar">${esc(inicial)}</div><div class="u-txt"><strong>${esc(_usuarioAtual.nome)}</strong><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div><span class="usuario-seta" aria-hidden="true"></span>
+        </button>
+        <div class="user-options" id="opcoes-usuario">${opcoesAdministracao}${acoesConta}</div>` : '';
 
   return `<!DOCTYPE html>
 <html lang="pt-br">
@@ -352,7 +357,7 @@ function layout(title, body, externo = false) {
     .sidebar.recolhida .marca img { width:46px; height:46px !important; }
     .sidebar.recolhida .brand-copy, .sidebar.recolhida .menu-titulo, .sidebar.recolhida .nav-text,
     .sidebar.recolhida .rodape-titulo, .sidebar.recolhida .u-txt, .sidebar.recolhida .module-text,
-    .sidebar.recolhida .acao-text { display:none; }
+    .sidebar.recolhida .acao-text, .sidebar.recolhida .usuario-seta { display:none; }
     .sidebar.recolhida .sidebar-toggle .seta-recolher { display:none; }
     .sidebar.recolhida .sidebar-toggle .seta-expandir { display:inline; }
     .sidebar.recolhida .modulos { margin:3px 10px 14px; flex-direction:column; }
@@ -376,6 +381,14 @@ function layout(title, body, externo = false) {
     .sidebar .ico { filter:saturate(.9); }
     .sidebar .rodape { border-top:1px solid rgba(255,255,255,.065); background:rgba(0,0,0,.08); }
     .sidebar .usuario { margin-bottom:2px; padding:8px; border:1px solid rgba(255,255,255,.06); border-radius:11px; background:rgba(255,255,255,.035); }
+    .sidebar button.usuario { width:100% !important; min-height:54px; color:#e5e7eb; text-align:left; cursor:pointer; box-shadow:none; }
+    .sidebar button.usuario:hover { color:#fff; transform:none; background:rgba(255,255,255,.065); border-color:rgba(205,169,75,.30); box-shadow:none; }
+    .sidebar .usuario-seta { flex:0 0 8px; width:8px; height:8px; margin:0 5px 4px auto; border-right:2px solid #8b95a5; border-bottom:2px solid #8b95a5;
+      transform:rotate(45deg); transition:transform .2s ease,border-color .2s ease; }
+    .sidebar .user-options { max-height:0; opacity:0; visibility:hidden; overflow:hidden; pointer-events:none; transform:translateY(5px);
+      transition:max-height .25s ease,opacity .18s ease,transform .2s ease,visibility .2s; }
+    .sidebar .rodape.usuario-aberto .user-options { max-height:310px; opacity:1; visibility:visible; pointer-events:auto; transform:none; }
+    .sidebar .rodape.usuario-aberto .usuario-seta { border-color:var(--ouro-claro); transform:rotate(225deg); margin-bottom:-2px; }
     .sidebar .usuario .avatar { color:#171a20; background:linear-gradient(145deg,#f5df99,#c79f3e); box-shadow:0 0 0 3px rgba(205,169,75,.10); }
     .sidebar .rodape-acoes a { border-color:rgba(255,255,255,.09); background:rgba(255,255,255,.025); }
     .conteudo { min-height:100vh; background:transparent; }
@@ -511,8 +524,30 @@ function layout(title, body, externo = false) {
       if (window.innerWidth <= 860) return;
       var s = document.getElementById('sidebar');
       if (!s) return;
-      try { localStorage.setItem('stractton-menu-recolhido', s.classList.contains('recolhida') ? 'nao' : 'sim'); } catch (e) {}
+      var vaiRecolher = !s.classList.contains('recolhida');
+      try { localStorage.setItem('stractton-menu-recolhido', vaiRecolher ? 'sim' : 'nao'); } catch (e) {}
+      if (vaiRecolher) {
+        var r = s.querySelector('.rodape');
+        var u = s.querySelector('.usuario');
+        if (r) r.classList.remove('usuario-aberto');
+        if (u) u.setAttribute('aria-expanded', 'false');
+      }
       aplicarSidebarSize();
+    }
+    // abre as opções de Administração somente quando a pessoa clica no próprio nome
+    function toggleUserOptions(btn) {
+      var s = document.getElementById('sidebar');
+      if (!s || !btn) return;
+      if (s.classList.contains('recolhida') && window.innerWidth > 860) {
+        try { localStorage.setItem('stractton-menu-recolhido', 'nao'); } catch (e) {}
+        aplicarSidebarSize();
+      }
+      var rodape = btn.closest('.rodape');
+      if (!rodape) return;
+      var abrir = !rodape.classList.contains('usuario-aberto');
+      rodape.classList.toggle('usuario-aberto', abrir);
+      btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+      btn.setAttribute('title', abrir ? 'Fechar opções da conta' : 'Abrir opções da conta');
     }
     aplicarSidebarSize();
     window.addEventListener('resize', aplicarSidebarSize);
