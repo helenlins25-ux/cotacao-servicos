@@ -27,8 +27,10 @@ function layout(title, body, externo = false) {
   const caminho = ctx.caminho || '';
 
   // Item do menu lateral; "ativo" quando a pagina atual casa com a expressao.
-  const item = (href, icone, texto, re) =>
-    `<a href="${href}" class="${re.test(caminho) ? 'ativo' : ''}"><span class="ico">${icone}</span>${texto}</a>`;
+  const item = (href, icone, texto, re) => {
+    const rotulo = String(texto).replace(/<[^>]*>/g, '').trim();
+    return `<a href="${href}" class="${re.test(caminho) ? 'ativo' : ''}" title="${esc(rotulo)}" aria-label="${esc(rotulo)}"><span class="ico">${icone}</span><span class="nav-text">${texto}</span></a>`;
+  };
   const menuModulo = modulo === 'leads'
     ? item('/leads/painel', '📈', 'Painel', /^\/leads\/painel$/)
       + item('/leads', '🎯', 'Leads', /^\/leads(\/\d+.*)?$/)
@@ -42,9 +44,9 @@ function layout(title, body, externo = false) {
   const ehAdm = _usuarioAtual && _usuarioAtual.perfil === 'adm';
   const inicial = String(_usuarioAtual?.nome || '?').trim().charAt(0).toUpperCase() || '?';
   const rodapeLateral = `
-        ${_usuarioAtual ? `<div class="usuario"><div class="avatar">${esc(inicial)}</div><div class="u-txt"><strong>${esc(_usuarioAtual.nome)}</strong><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div></div>` : ''}
+        ${_usuarioAtual ? `<div class="usuario" title="${esc(_usuarioAtual.nome)} · ${ehAdm ? 'Administrador' : 'Comercial'}"><div class="avatar">${esc(inicial)}</div><div class="u-txt"><strong>${esc(_usuarioAtual.nome)}</strong><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div></div>` : ''}
         ${ehAdm ? `<div class="rodape-titulo">Administração</div>${item('/usuarios', '👥', 'Usuários', /^\/usuarios/)}${item('/admin/importar', '📥', 'Importar histórico', /^\/admin\/importar/)}${item('/admin/dados', '🧹', 'Limpar dados', /^\/admin\/dados/)}` : ''}
-        ${_usuarioAtual ? `<div class="rodape-acoes"><a href="/minha-senha" class="${/^\/minha-senha/.test(caminho) ? 'ativo' : ''}">🔑 Minha senha</a><a href="/logout">🚪 Sair</a></div>` : ''}`;
+        ${_usuarioAtual ? `<div class="rodape-acoes"><a href="/minha-senha" class="${/^\/minha-senha/.test(caminho) ? 'ativo' : ''}" title="Minha senha"><span class="acao-ico">🔑</span><span class="acao-text">Minha senha</span></a><a href="/logout" title="Sair"><span class="acao-ico">🚪</span><span class="acao-text">Sair</span></a></div>` : ''}`;
 
   return `<!DOCTYPE html>
 <html lang="pt-br">
@@ -242,7 +244,7 @@ function layout(title, body, externo = false) {
       th, td { padding:8px 6px; }
     }
 
-    /* ===== IDENTIDADE VISUAL 2026: Stractton Control Center ===== */
+    /* ===== IDENTIDADE VISUAL TECNOLÓGICA 2026 ===== */
     :root {
       --ouro:#cda94b; --ouro-claro:#f4dd98; --ouro-vivo:#e9c75f;
       --preto:#090c12; --grafite:#121722; --grafite-2:#1b2230;
@@ -329,6 +331,7 @@ function layout(title, body, externo = false) {
     .fech-item.liquido { border-top-color:#32c48d; }
 
     .sidebar { width:268px; flex-basis:268px; border-right:1px solid rgba(244,221,152,.20); overflow-x:hidden;
+      transition:width .24s ease,flex-basis .24s ease,transform .22s ease;
       background:radial-gradient(circle at 20% 0%,rgba(205,169,75,.12),transparent 18rem),
         linear-gradient(180deg,#080b11 0%,#101620 55%,#090d14 100%); box-shadow:12px 0 38px rgba(8,12,20,.16); }
     .sidebar::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:.22;
@@ -338,7 +341,29 @@ function layout(title, body, externo = false) {
     .sidebar .marca img { width:50px; height:50px !important; object-fit:contain; border-radius:11px !important; box-shadow:0 0 24px rgba(205,169,75,.18); }
     .brand-copy { min-width:0; display:flex; flex-direction:column; }
     .brand-copy strong { color:#f6e6ad; font-size:15px; line-height:1.05; letter-spacing:.16em; }
-    .brand-copy span { margin-top:5px; color:#798596; font-size:8px; letter-spacing:.22em; white-space:nowrap; }
+    .sidebar-toggle { position:absolute; z-index:4; right:8px; top:58px; width:27px !important; height:27px; min-height:0;
+      display:flex; align-items:center; justify-content:center; padding:0 !important; border-radius:50%; color:#171a20;
+      background:linear-gradient(145deg,#f5df99,#c79f3e); border:1px solid #f2d983; box-shadow:0 5px 14px rgba(0,0,0,.28); }
+    .sidebar-toggle:hover { color:#080b11; background:linear-gradient(145deg,#ffeeb8,#d4ad4d); transform:scale(1.06); }
+    .sidebar-toggle span { font-family:Arial,sans-serif; font-size:24px; line-height:1; margin-top:-2px; }
+    .sidebar-toggle .seta-expandir { display:none; }
+    .sidebar.recolhida { width:84px; flex-basis:84px; }
+    .sidebar.recolhida .marca { justify-content:center; padding-left:10px; padding-right:10px; }
+    .sidebar.recolhida .marca img { width:46px; height:46px !important; }
+    .sidebar.recolhida .brand-copy, .sidebar.recolhida .menu-titulo, .sidebar.recolhida .nav-text,
+    .sidebar.recolhida .rodape-titulo, .sidebar.recolhida .u-txt, .sidebar.recolhida .module-text,
+    .sidebar.recolhida .acao-text { display:none; }
+    .sidebar.recolhida .sidebar-toggle .seta-recolher { display:none; }
+    .sidebar.recolhida .sidebar-toggle .seta-expandir { display:inline; }
+    .sidebar.recolhida .modulos { margin:3px 10px 14px; flex-direction:column; }
+    .sidebar.recolhida .modulos a { min-height:38px; padding:7px 4px; font-size:16px; }
+    .sidebar.recolhida nav { padding:0 10px; }
+    .sidebar.recolhida nav a { justify-content:center; padding:9px 6px; }
+    .sidebar.recolhida .ico { width:25px; flex-basis:25px; font-size:17px; }
+    .sidebar.recolhida .rodape { padding:10px; }
+    .sidebar.recolhida .usuario { justify-content:center; padding:7px 3px; }
+    .sidebar.recolhida .rodape-acoes { flex-direction:column; }
+    .sidebar.recolhida .rodape-acoes a { min-height:38px; padding:7px 4px; font-size:16px; }
     .sidebar .modulos { margin:3px 13px 14px; padding:4px; border:1px solid rgba(255,255,255,.07); border-radius:11px; background:rgba(255,255,255,.035); }
     .sidebar .modulos a { padding:8px 5px; border-radius:8px; color:#8792a2; }
     .sidebar .modulos a.ativo { color:#14181f; background:linear-gradient(135deg,#f4df9a,#cba548); box-shadow:0 5px 15px rgba(205,169,75,.20); }
@@ -363,9 +388,9 @@ function layout(title, body, externo = false) {
     .externo .container > div[style*="max-width:420px"] .card { box-shadow:0 24px 60px rgba(8,12,20,.14); }
     .topbar-copy { display:flex; flex-direction:column; }
     .topbar-copy strong { color:#f6e6ad; font-size:14px; }
-    .topbar-copy span { color:#7f8997; font-size:9px; letter-spacing:.12em; text-transform:uppercase; }
 
     @media (max-width:860px) {
+      .sidebar-toggle { display:none; }
       .sidebar { width:282px; max-width:88vw; }
       .topbar { min-height:62px; padding:9px 14px; border-bottom:1px solid rgba(244,221,152,.25);
         background:linear-gradient(135deg,#080b11,#151c28); box-shadow:0 8px 24px rgba(8,12,20,.18); }
@@ -399,10 +424,10 @@ function layout(title, body, externo = false) {
   ` : `
   <div class="app">
     <aside class="sidebar" id="sidebar">
-      <div class="marca"><div class="brand-logo">${logoSvg()}</div><div class="brand-copy"><strong>STRACTTON</strong><span>CONTROL CENTER</span></div></div>
+      <div class="marca"><div class="brand-logo">${logoSvg()}</div><div class="brand-copy"><strong>STRACTTON</strong></div><button type="button" class="sidebar-toggle" onclick="toggleSidebarSize()" aria-label="Minimizar menu" title="Minimizar menu"><span class="seta-recolher">‹</span><span class="seta-expandir">›</span></button></div>
       <div class="modulos">
-        <a href="/leads/painel" class="${modulo === 'leads' ? 'ativo' : ''}">🎯 Leads</a>
-        <a href="/" class="${modulo === 'cotacao' ? 'ativo' : ''}">📦 Cotação</a>
+        <a href="/leads/painel" class="${modulo === 'leads' ? 'ativo' : ''}" title="Leads">🎯 <span class="module-text">Leads</span></a>
+        <a href="/" class="${modulo === 'cotacao' ? 'ativo' : ''}" title="Cotação">📦 <span class="module-text">Cotação</span></a>
       </div>
       <div class="menu-titulo">${modulo === 'leads' ? 'Leads' : 'Cotações'}</div>
       <nav>${menuModulo}</nav>
@@ -416,7 +441,7 @@ function layout(title, body, externo = false) {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
         ${logoSvg()}
-        <div class="topbar-copy"><strong>${modulo === 'leads' ? 'Leads' : 'Cotações'}</strong><span>Stractton Control Center</span></div>
+        <div class="topbar-copy"><strong>${modulo === 'leads' ? 'Leads' : 'Cotações'}</strong></div>
       </div>
       <div class="container">${body}</div>
       <footer>Stractton Group · Plataforma de Gestão</footer>
@@ -469,6 +494,28 @@ function layout(title, body, externo = false) {
       var s = document.getElementById('sidebar');
       if (s) s.classList.toggle('aberto');
     }
+    // minimiza/expande o menu no computador e guarda a preferencia neste navegador
+    function aplicarSidebarSize() {
+      var s = document.getElementById('sidebar');
+      if (!s) return;
+      var recolher = false;
+      try { recolher = window.innerWidth > 860 && localStorage.getItem('stractton-menu-recolhido') === 'sim'; } catch (e) {}
+      s.classList.toggle('recolhida', recolher);
+      var b = s.querySelector('.sidebar-toggle');
+      if (b) {
+        var texto = recolher ? 'Expandir menu' : 'Minimizar menu';
+        b.setAttribute('aria-label', texto); b.setAttribute('title', texto);
+      }
+    }
+    function toggleSidebarSize() {
+      if (window.innerWidth <= 860) return;
+      var s = document.getElementById('sidebar');
+      if (!s) return;
+      try { localStorage.setItem('stractton-menu-recolhido', s.classList.contains('recolhida') ? 'nao' : 'sim'); } catch (e) {}
+      aplicarSidebarSize();
+    }
+    aplicarSidebarSize();
+    window.addEventListener('resize', aplicarSidebarSize);
     // alterna visibilidade do campo de senha (olhinho)
     function toggleSenha(btn) {
       var input = btn.parentNode.querySelector('input');
