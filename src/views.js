@@ -43,7 +43,7 @@ function layout(title, body, externo = false) {
   const inicial = String(_usuarioAtual?.nome || '?').trim().charAt(0).toUpperCase() || '?';
   const rodapeLateral = `
         ${_usuarioAtual ? `<div class="usuario"><div class="avatar">${esc(inicial)}</div><div class="u-txt"><strong>${esc(_usuarioAtual.nome)}</strong><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div></div>` : ''}
-        ${ehAdm ? `<div class="rodape-titulo">Administração</div>${item('/usuarios', '👥', 'Usuários', /^\/usuarios/)}${item('/admin/dados', '🧹', 'Limpar dados', /^\/admin/)}` : ''}
+        ${ehAdm ? `<div class="rodape-titulo">Administração</div>${item('/usuarios', '👥', 'Usuários', /^\/usuarios/)}${item('/admin/importar', '📥', 'Importar histórico', /^\/admin\/importar/)}${item('/admin/dados', '🧹', 'Limpar dados', /^\/admin\/dados/)}` : ''}
         ${_usuarioAtual ? `<div class="rodape-acoes"><a href="/minha-senha" class="${/^\/minha-senha/.test(caminho) ? 'ativo' : ''}">🔑 Minha senha</a><a href="/logout">🚪 Sair</a></div>` : ''}`;
 
   return `<!DOCTYPE html>
@@ -101,7 +101,7 @@ function layout(title, body, externo = false) {
     .tag.aberta { background:#dbeafe; color:#1e40af; }
     .tag.em_andamento { background:#fef3c7; color:#92400e; }
     .tag.fechada { background:#dcfce7; color:#166534; }
-    .tag.encerrada_sem_proposta { background:#fee2e2; color:#991b1b; }
+    .tag.encerrada_sem_proposta, .tag.cancelada { background:#fee2e2; color:#991b1b; }
     .muted { color:var(--cinza); font-size:13px; }
     .check { display:flex; align-items:center; gap:8px; margin:6px 0; }
     .check input { width:auto; }
@@ -362,6 +362,7 @@ const rotuloStatus = {
   em_andamento: 'Em andamento',
   fechada: 'Fechada',
   encerrada_sem_proposta: 'Encerrada (sem proposta)',
+  cancelada: 'Cancelada (histórico)',
 };
 
 // ---------------- DASHBOARD ----------------
@@ -388,6 +389,7 @@ export function paginaDashboard(d) {
       <div class="kpi azul"><div class="n">${d.contagem.aberta || 0}</div><div class="l">Abertas</div></div>
       <div class="kpi amar"><div class="n">${d.contagem.em_andamento || 0}</div><div class="l">Em andamento</div></div>
       <div class="kpi verd"><div class="n">${d.contagem.fechada || 0}</div><div class="l">Fechadas</div></div>
+      <div class="kpi"><div class="n">${d.contagem.cancelada || 0}</div><div class="l">Canceladas no histórico</div></div>
     </div>
     <br>
     <div class="kpis">
@@ -429,7 +431,13 @@ export function paginaParceiros(parceiros, msg) {
   const linhas = parceiros.map(p => `
     <tr>
       <td>${esc(p.nome)}</td>
-      <td>${esc(p.email)}</td>
+      <td>
+        <form method="post" action="/parceiros/${p.id}/email" style="display:flex;gap:6px;align-items:center;margin:0;min-width:280px">
+          <input name="email" type="email" required value="${esc(p.email)}" placeholder="contato@transportadora.com" style="padding:6px">
+          <button type="submit" style="padding:6px 10px;font-size:12px">Salvar</button>
+        </form>
+        ${p.email ? '' : '<span class="muted">Importado do histórico: informe o e-mail antes de usar em novas cotações.</span>'}
+      </td>
       <td class="muted">${fmtData(p.criado_em)}</td>
       <td style="text-align:right">
         <form method="post" action="/parceiros/${p.id}/excluir" style="margin:0"
@@ -465,8 +473,10 @@ export function paginaParceiros(parceiros, msg) {
 // ---------------- NOVA COTACAO ----------------
 // extra = { leads: [...], leadId, comercial } (todos opcionais): vinculo com o modulo Leads
 export function paginaNovaCotacao(parceiros, comerciais, extra = {}) {
-  const checks = parceiros.map(p => `
+  const checks = parceiros.map(p => p.email ? `
     <label class="check"><input type="checkbox" name="parceiros" value="${p.id}"> ${esc(p.nome)} <span class="muted">(${esc(p.email)})</span></label>
+  ` : `
+    <label class="check" style="opacity:.65"><input type="checkbox" disabled> ${esc(p.nome)} <span class="muted">(cadastre o e-mail antes de convidar)</span></label>
   `).join('') || '<p class="muted">Nenhum parceiro cadastrado. <a href="/parceiros">Cadastre um parceiro</a> antes de criar a cotação.</p>';
 
   const veiculos = ['Fiorino', 'VUC', 'Van', 'Caminhão 3/4', 'Caminhão Toco', 'Caminhão Truck', 'Carreta', 'Bitrem'];
@@ -528,6 +538,11 @@ export function paginaListaCotacoes(cotacoes) {
     return '<span class="tag em_andamento">⏳ Aguardando</span>';
   };
   const pendenciasCel = (c) => {
+    if (c.registro_historico === 'sim') {
+      return c.status === 'cancelada'
+        ? '<span class="tag cancelada">Cancelada no histórico</span>'
+        : '<span class="tag aberta">📚 Registro histórico</span>';
+    }
     const lista = pendenciasDe(c);
     if (lista.length === 0) return '<span class="tag fechada">✅ Tudo em dia</span>';
     const aguardando = c.status !== 'fechada';
@@ -612,6 +627,7 @@ export function paginaDetalheCotacao(c, convites, info) {
   let blocoFechamento = '';
   if (status === 'fechada') {
     const fixo = Number(c.valor_fechado || 0) * percFixo;
+    const rotuloPerc = (percFixo * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
     blocoFechamento = `
     <div class="card">
       <h2>💰 Fechamento (interno)</h2>
@@ -620,7 +636,7 @@ export function paginaDetalheCotacao(c, convites, info) {
         <div><span class="fech-rot">Valor do frete fechado</span><strong>${fmtMoeda(c.valor_fechado)}</strong></div>
       </div>
       <div class="fech-grid">
-        <div class="fech-item"><span class="fech-rot">Taxa fixa (2%)</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
+        <div class="fech-item"><span class="fech-rot">Taxa (${rotuloPerc}%)</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
         <div class="fech-sinal">+</div>
         <div class="fech-item"><span class="fech-rot">Profit Stractton</span><span class="fech-val">${fmtMoeda(c.comissao_variavel)}</span></div>
         <div class="fech-sinal">=</div>
@@ -641,12 +657,18 @@ export function paginaDetalheCotacao(c, convites, info) {
       </form>
       <hr style="border:none;border-top:1px solid var(--borda);margin:16px 0">
       <label>Notificação de resultado aos parceiros</label>
-      <p class="muted">${c.resultado_notificado_em ? '✅ Parceiros já notificados do resultado em ' + fmtData(c.resultado_notificado_em) + '.' : 'Ainda não notificado (será enviado automaticamente ao abrir a cotação).'}</p>
-      <form method="post" action="/cotacoes/${c.id}/notificar" style="margin:0">
-        <button type="submit">📣 ${c.resultado_notificado_em ? 'Reenviar' : 'Enviar'} notificação de resultado</button>
-      </form>
+      ${c.registro_historico === 'sim'
+        ? '<p class="muted">📚 Registro histórico: nenhuma notificação será enviada ao parceiro.</p>'
+        : `<p class="muted">${c.resultado_notificado_em ? '✅ Parceiros já notificados do resultado em ' + fmtData(c.resultado_notificado_em) + '.' : 'Ainda não notificado (será enviado automaticamente ao abrir a cotação).'}</p>
+          <form method="post" action="/cotacoes/${c.id}/notificar" style="margin:0">
+            <button type="submit">📣 ${c.resultado_notificado_em ? 'Reenviar' : 'Enviar'} notificação de resultado</button>
+          </form>`}
     </div>
+    ${c.registro_historico === 'sim' ? `
     <div class="card">
+      <h2>📚 Operação histórica</h2>
+      <p class="muted">Este registro veio da planilha de 2026. Dados de veículo, coleta, entrega e comprovantes não foram solicitados novamente ao parceiro.</p>
+    </div>` : `<div class="card">
       <h2>🚚 Dados do veículo da viagem</h2>
       ${c.veiculo_preenchido_em ? `
         <div class="row">
@@ -677,7 +699,7 @@ export function paginaDetalheCotacao(c, convites, info) {
           ? 'Lembrete enviado em ' + fmtData(c.lembrete_coleta_em) + '.'
           : (c.data_coleta ? 'O parceiro recebe o lembrete automaticamente no dia da coleta (' + fmtDataSimples(c.data_coleta) + ').' : 'Sem data de coleta: o lembrete automático não será enviado.')}</span>
       </div>
-    </div>`;
+    </div>`}`;
   }
 
   return layout(`Cotação #${c.id}`, `
@@ -1275,6 +1297,77 @@ export function paginaSolicitacaoDetalhe(s, { lead, cotacao, aviso }) {
 }
 
 
+// ---------------- ADMIN: IMPORTACAO DO HISTORICO (so ADM) ----------------
+export function paginaImportarHistorico({ previa = null, token = '', erro = null, resultado = null, mapeamento = [] } = {}) {
+  const resumo = previa?.resumo;
+  const linhas = (previa?.registros || []).slice(0, 60).map((r) => `
+    <tr>
+      <td>${r.linha}</td><td>${fmtDataSimples(r.data)}</td><td><strong>${esc(r.cliente)}</strong><br><span class="muted">${esc(r.comercial)}</span></td>
+      <td>${esc(r.parceiro)}</td><td>${esc(r.origem)} → ${esc(r.destino)}</td><td>${fmtMoeda(r.valorFrete)}</td>
+      <td>${(Number(r.percentual) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}%</td>
+      <td>${fmtMoeda(r.profitParceiro)}</td><td>${r.cancelada ? '<span class="tag cancelada">Cancelada</span>' : r.recebido ? '<span class="tag fechada">Pago</span>' : '<span class="tag em_andamento">A receber</span>'}</td>
+    </tr>`).join('');
+  const erros = (previa?.erros || []).slice(0, 100).map((e) => `<li><strong>Linha ${e.linha}:</strong> ${esc(e.texto)}<br><span class="muted">${esc(e.dados)}</span></li>`).join('');
+  const avisos = (previa?.avisos || []).slice(0, 100).map((a) => `<li><strong>Linha ${a.linha}:</strong> ${esc(a.texto)}</li>`).join('');
+  const mapa = mapeamento.map((m) => `<tr><td>${esc(m.cliente)}</td><td>${esc(m.comercial)}</td></tr>`).join('');
+  const blocoResultado = resultado ? `
+    <div class="ok"><strong>✅ Importação concluída.</strong><br>
+      ${resultado.criadas} operações criadas · ${resultado.canceladas} canceladas preservadas · ${resultado.duplicadas} duplicadas ignoradas
+      ${resultado.profitsAtualizados ? ` · ${resultado.profitsAtualizados} Profits Stractton atualizados` : ''}.
+    </div><br>` : '';
+  const blocoPrevia = previa ? `
+    <div class="card">
+      <h2 style="margin-top:0">2. Conferência antes de gravar</h2>
+      <div class="kpis">
+        <div class="kpi verd"><div class="n">${resumo.encontradas}</div><div class="l">Prontas para importar</div></div>
+        <div class="kpi amar"><div class="n">${resumo.erros}</div><div class="l">Com erro (não serão importadas)</div></div>
+        <div class="kpi"><div class="n">${resumo.duplicadasArquivo}</div><div class="l">Duplicadas no arquivo</div></div>
+      </div>
+      ${erros ? `<div class="warn" style="margin-top:16px"><strong>Linhas que não serão importadas:</strong><ul>${erros}</ul></div>` : ''}
+      ${avisos ? `<div style="background:#fff7ed;border:1px solid #fed7aa;padding:12px;border-radius:8px;margin-top:16px"><strong>Avisos:</strong><ul>${avisos}</ul></div>` : ''}
+      <div class="tabela-wrap" style="margin-top:16px"><table>
+        <thead><tr><th>Linha</th><th>Data</th><th>Cliente / comercial</th><th>Parceiro</th><th>Rota</th><th>Frete</th><th>%</th><th>Profit parceiro</th><th>Situação</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="9">Nenhuma linha válida.</td></tr>'}</tbody>
+      </table></div>
+      ${resumo.encontradas > 60 ? '<p class="muted">Mostrando as primeiras 60 operações. Todas as linhas válidas serão importadas.</p>' : ''}
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">3. Confirmar a importação</h2>
+      <p class="muted">“Pago” será marcado como recebido na data da operação. O pagamento do Profit do parceiro ficará pendente até ser confirmado. Registros cancelados ficam no histórico e não entram no faturamento.</p>
+      <form method="post" action="/admin/importar/confirmar" onsubmit="return confirm('Importar os registros conferidos para o sistema?');">
+        <input type="hidden" name="token" value="${esc(token)}">
+        <label class="check"><input type="checkbox" name="backup" value="sim" required> Confirmo que baixei e guardei o backup JSON antes da importação.</label>
+        <div class="row">
+          <div><label>Digite <strong>IMPORTAR</strong></label><input name="confirmacao" autocomplete="off" placeholder="IMPORTAR" required></div>
+          <div><label>Sua senha</label><input name="senha" type="password" autocomplete="current-password" required></div>
+        </div>
+        <br><button type="submit" ${resumo.encontradas ? '' : 'disabled'}>📥 Importar ${resumo.encontradas} operações</button>
+      </form>
+    </div>` : '';
+
+  return layout('Importar histórico', `
+    <h1>📥 Importar histórico de operações</h1>
+    ${blocoResultado}
+    ${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
+    <div class="card">
+      <h2 style="margin-top:0">1. Backup e arquivo</h2>
+      <p>Antes de importar, baixe uma cópia dos dados atuais. A importação não apaga registros e ignora operações já importadas.</p>
+      <a class="btn" href="/admin/backup.json">⬇ Baixar backup JSON</a>
+      <form method="post" action="/admin/importar/previsualizar" enctype="multipart/form-data" style="margin-top:18px">
+        <label>Planilha Controle Stractton em CSV UTF-8</label>
+        <input type="file" name="planilha" accept=".csv,text/csv" required>
+        <p class="muted">No Excel ou Google Planilhas, use “Baixar/Salvar como CSV”. Arquivos Excel .xlsx precisam ser exportados para CSV.</p>
+        <button type="submit">Conferir arquivo sem gravar</button>
+      </form>
+    </div>
+    ${blocoPrevia}
+    <details class="card"><summary style="cursor:pointer;font-weight:700">Comerciais definidos por cliente</summary>
+      <div class="tabela-wrap" style="margin-top:12px"><table><thead><tr><th>Cliente</th><th>Comercial</th></tr></thead><tbody>${mapa}</tbody></table></div>
+    </details>
+    <p class="muted">A seção “Financeiro Stractton” e os quadros de totais no fim da planilha não são importados nesta etapa. O Profit Stractton poderá ser atualizado depois, quando a planilha correspondente for enviada.</p>
+  `);
+}
+
 // ---------------- ADMIN: BACKUP E LIMPEZA DE DADOS (so ADM) ----------------
 export function paginaAdminDados(c, { erro, ok }) {
   const linha = (id, nome, desc, qtd, marcado = true) => `
@@ -1336,7 +1429,7 @@ export function paginaRelatorioFinanceiro(r) {
 
   return layout(`Relatório por ${rotulo}`, `
     <h1>📊 Relatório financeiro por ${rotulo}</h1>
-    <p class="muted">Apenas cotações fechadas. Bruto = 2% do frete + profit Stractton. IR = 10% do bruto. Líquido = bruto − IR − profit do parceiro. Cliente = empresa do lead de origem da cotação.</p>
+    <p class="muted">Apenas cotações fechadas. Bruto = percentual da cotação sobre o frete + Profit Stractton. Nas novas cotações, o percentual padrão é 2%; registros históricos preservam a planilha. IR = 10% do bruto. Líquido = bruto − IR − Profit do parceiro.</p>
     <div class="card">
       <form method="get" action="/financeiro/relatorio" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0">
         <div><label style="margin:0 0 2px">Agrupar por</label>

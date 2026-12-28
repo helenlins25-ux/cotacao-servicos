@@ -33,7 +33,8 @@ Inclui **dashboard de indicadores** e controle de **faturamento** interno.
 | 🟢 **Fechada** | Prazo encerrado → vence **automaticamente o menor valor** |
 
 **Faturamento** (interno)
-- **2% fixo** sobre o valor do frete vencedor + **profit Stractton** (editável no fechamento)
+- Novas cotações: **2% fixos** sobre o valor do frete vencedor + **Profit Stractton** (editável no fechamento)
+- Histórico importado: preserva o percentual informado na planilha (0%, 1%, 2%, 3% etc.)
 
 **Dashboard de indicadores**
 - Contadores: abertas / em andamento / fechadas
@@ -187,6 +188,20 @@ existir lead com o mesmo CNPJ ou e-mail, reaproveita e registra o contato no his
 - O e-mail do comercial é o do usuário cujo nome começa com o nome dele (ex.: usuário "Tiago Silva" recebe os pedidos do Tiago).
 - Menu **Solicitações** (com selo de novas): lista, detalhe, assumir/descartar e **"Gerar cotação com estes dados"** (abre a nova cotação já preenchida e marca a solicitação como "Cotação criada").
 - Proteções: campo-armadilha anti-robô, limite de 8 envios por hora por IP, textos escapados, a página pública não mostra nada interno.
+
+---
+
+## 📥 Importação do histórico
+
+O ADM pode abrir **Administração → Importar histórico** e enviar o CSV UTF-8 do "Controle Stractton". O sistema primeiro mostra uma conferência e só grava depois de exigir backup, senha e a confirmação `IMPORTAR`.
+
+- Converte datas numéricas do Excel e valores em reais.
+- Aplica o comercial definido para cada cliente.
+- Preserva o percentual de cada operação e mantém cancelamentos fora do faturamento.
+- Cria leads e parceiros necessários; parceiros sem e-mail não podem receber novos convites até o e-mail ser preenchido.
+- Usa uma chave estável para não duplicar registros quando o mesmo arquivo for enviado novamente.
+- Linhas com erro ficam fora da importação e aparecem na conferência.
+- A seção de despesas/resumos e o Profit Stractton não são importados nesta etapa.
 
 ---
 
