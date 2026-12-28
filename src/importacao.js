@@ -50,7 +50,7 @@ const PARCEIROS_ALIAS = new Map([
   ['gh', 'GH'],
 ]);
 
-export function interpretarCsv(texto) {
+export function interpretarCsv(texto, delimitador = ',') {
   const linhas = [];
   let linha = [], campo = '', aspas = false;
   const textoLimpo = String(texto ?? '').replace(/^\uFEFF/, '');
@@ -61,7 +61,7 @@ export function interpretarCsv(texto) {
       else if (ch === '"') aspas = false;
       else campo += ch;
     } else if (ch === '"') aspas = true;
-    else if (ch === ',') { linha.push(campo); campo = ''; }
+    else if (ch === delimitador) { linha.push(campo); campo = ''; }
     else if (ch === '\n') {
       linha.push(campo.replace(/\r$/, '')); linhas.push(linha); linha = []; campo = '';
     } else campo += ch;
@@ -163,9 +163,15 @@ function localizarCabecalho(linhas) {
 const achar = (cab, predicado) => cab.findIndex((x) => predicado(x));
 
 export function analisarControleStractton(texto) {
-  const linhas = interpretarCsv(texto);
-  const h = localizarCabecalho(linhas);
-  if (h < 0) throw new Error('Não encontrei o cabeçalho do “Controle Stractton”. O arquivo deve ser exportado como CSV UTF-8 separado por vírgulas.');
+  let linhas, h = -1;
+  // Excel em português costuma gerar CSV com ponto e vírgula; Google Planilhas usa vírgula.
+  // Também aceitamos tabulação para arquivos copiados de uma planilha.
+  for (const candidato of [',', ';', '\t']) {
+    const tentativa = interpretarCsv(texto, candidato);
+    const cabecalho = localizarCabecalho(tentativa);
+    if (cabecalho >= 0) { linhas = tentativa; h = cabecalho; break; }
+  }
+  if (h < 0) throw new Error('Não encontrei o cabeçalho do “Controle Stractton”. Confirme que o arquivo contém as colunas Data, Cliente, Parceiro, Origem, Destino e Valor Frete.');
   const cabRaw = linhas[h].map((x) => String(x ?? '').trim());
   const cab = cabRaw.map(normalizarTexto);
   const idx = {
