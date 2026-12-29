@@ -1300,8 +1300,12 @@ export function paginaFinanceiro(fin, msg) {
             <select name="recebido" style="padding:6px"><option value="nao" ${c.recebido ? '' : 'selected'}>Não</option><option value="sim" ${c.recebido ? 'selected' : ''}>Sim</option></select>
           </div>
           <div>
-            <label style="margin:0 0 2px">Data</label>
+            <label style="margin:0 0 2px">Data do recebimento</label>
             <input type="date" name="recebido_em" value="${paraInputData(c.recebido_em)}" style="padding:6px">
+          </div>
+          <div>
+            <label style="margin:0 0 2px">Vencimento</label>
+            <input type="date" name="vencimento_receber" value="${paraInputData(c.vencimento)}" style="padding:6px">
           </div>
           <button type="submit" style="padding:7px 14px;font-size:13px">Salvar</button>
         </div>
@@ -1313,12 +1317,13 @@ export function paginaFinanceiro(fin, msg) {
       <td>${esc(c.origem)} → ${esc(c.destino)}</td>
       <td>${esc(c.parceiroNome)}<br><span class="muted">Cliente: ${esc(c.clienteNome)}</span></td>
       <td>${fmtMoeda(c.bruto)}<br>${recebCel}</td>
+      <td>${c.vencimento ? fmtDataSimples(c.vencimento) : '<span class="muted">—</span>'}${c.atrasado ? '<br><span class="tag cancelada">Atrasado</span>' : ''}</td>
       <td>${fmtMoeda(c.ir)}</td>
       <td>${bonifCel}</td>
       <td><strong>${fmtMoeda(c.liquidoAposIR)}</strong></td>
       <td>${form}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="8" class="muted">Nenhuma cotação fechada ainda.</td></tr>';
+  }).join('') || '<tr><td colspan="9" class="muted">Nenhuma cotação fechada ainda.</td></tr>';
 
   return layout('Financeiro', `
     <h1>💳 Financeiro</h1>
@@ -1333,13 +1338,15 @@ export function paginaFinanceiro(fin, msg) {
     <div class="kpis">
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.aReceber)}</div><div class="l">A receber</div></div>
       <div class="kpi verd"><div class="n">${fmtMoeda(totais.recebido)}</div><div class="l">Já recebido</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(totais.venceNoMes)}</div><div class="l">Vence neste mês (dia 10)</div></div>
+      <div class="kpi roxo"><div class="n">${fmtMoeda(totais.atrasado)}</div><div class="l">Atrasado</div></div>
     </div>
     <br>
     <div class="card">
       <h2>Cotações fechadas</h2>
-      <p class="muted">Marque se já recebemos o faturamento do parceiro. O pagamento do profit do parceiro é controlado na aba <a href="/financeiro/contas">Contas a pagar</a>.</p>
+      <p class="muted">Marque se já recebemos o faturamento do parceiro. O vencimento padrão é o dia 10 do mês seguinte ao fechamento (pode ser trocado em cada cotação). O pagamento do profit do parceiro é controlado na aba <a href="/financeiro/contas">Contas a pagar</a>.</p>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>IR (10% do bruto)</th><th>Profit do parceiro</th><th>Líquido</th><th>Controle</th></tr></thead>
+        <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>Vencimento</th><th>IR (10% do bruto)</th><th>Profit do parceiro</th><th>Líquido</th><th>Controle</th></tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
     </div>
