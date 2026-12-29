@@ -1085,14 +1085,31 @@ async function handler(req, res) {
         pagasMes: todas.filter((d) => d.pagoDia.slice(0, 7) === hoje.slice(0, 7)).reduce((s, d) => s + Number(d.valor), 0),
       };
       resumo.saldo = resumo.aReceber - resumo.despesasMes - resumo.profitParceiros;
+      const normT = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const busca = String(url.searchParams.get('q') || '').trim().slice(0, 80);
       let lista = todas;
       if (situacao === 'aberto') lista = lista.filter((d) => !d.pagoDia);
       if (situacao === 'pago') lista = lista.filter((d) => d.pagoDia);
       if (mesParam) lista = lista.filter((d) => d.venc.slice(0, 7) === mesParam);
+      if (busca) lista = lista.filter((d) => normT(`${d.descricao} ${d.categoria || ''} ${d.forma_pagamento || ''}`).includes(normT(busca)));
+      // Com filtro, os cartoes do topo passam a mostrar so o que foi filtrado (sem filtro = geral)
+      resumo.filtrado = situacao !== 'todas' || Boolean(mesParam) || Boolean(busca);
+      if (resumo.filtrado) {
+        const soma = (arr) => arr.reduce((a, d) => a + Number(d.valor), 0);
+        resumo.aReceber = mesParam ? fin.itens.filter((i) => i.recebido && i.mesRecebimento === mesParam).reduce((a, i) => a + i.bruto, 0) : fin.totais.recebido;
+        resumo.profitParceiros = mesParam ? fin.itens.filter((i) => i.temBonif && !i.bonifPaga && i.mesFechamento === mesParam).reduce((a, i) => a + i.bonificacao, 0) : fin.totais.aPagar;
+        resumo.despesasMes = soma(lista.filter((d) => !d.pagoDia));
+        resumo.pagasFiltro = soma(lista.filter((d) => d.pagoDia));
+        resumo.vencidas = soma(lista.filter((d) => !d.pagoDia && d.venc < hoje));
+        resumo.qtdVencidas = lista.filter((d) => !d.pagoDia && d.venc < hoje).length;
+        resumo.saldo = resumo.aReceber - resumo.despesasMes - resumo.profitParceiros;
+        resumo.rotuloFiltro = mesParam ? `${mesParam.slice(5, 7)}/${mesParam.slice(0, 4)}` : '';
+        resumo.qtdFiltrada = lista.length;
+      }
       const msg = url.searchParams.get('ok') ? 'Contas a pagar atualizadas com sucesso!' : null;
       const profits = fin.itens.filter((i) => i.temBonif)
         .sort((a, b) => Number(Boolean(a.bonifPaga)) - Number(Boolean(b.bonifPaga)) || b.id - a.id);
-      return html(res, views.paginaContasPagar({ lista, resumo, situacao, mes: mesParam, visao: url.searchParams.get('visao') === 'lista' ? 'lista' : 'mes', hoje, msg, profits, profitTotais: { aPagar: fin.totais.aPagar, pago: fin.totais.pago } }));
+      return html(res, views.paginaContasPagar({ lista, resumo, situacao, mes: mesParam, busca, visao: url.searchParams.get('visao') === 'lista' ? 'lista' : 'mes', hoje, msg, profits, profitTotais: { aPagar: fin.totais.aPagar, pago: fin.totais.pago } }));
     }
     if (metodo === 'POST' && path === '/financeiro/contas') {
       const b = await lerBody(req);
@@ -1188,6 +1205,7 @@ async function handler(req, res) {
         comercial: negocio.COMERCIAIS.includes(url.searchParams.get('comercial')) ? url.searchParams.get('comercial') : '',
         mes: /^\d{4}-\d{2}$/.test(url.searchParams.get('mes') || '') ? url.searchParams.get('mes') : '',
       };
+      const temFiltros = Boolean(filtros.q || filtros.cliente || filtros.parceiro || filtros.situacao || filtros.comercial || filtros.mes);
       let itens = fin.itens;
       if (filtros.cliente) itens = itens.filter((i) => norm(i.clienteNome) === norm(filtros.cliente));
       if (filtros.parceiro) itens = itens.filter((i) => norm(i.parceiroNome) === norm(filtros.parceiro));
@@ -1211,7 +1229,11 @@ async function handler(req, res) {
         parceiros: [...new Set(fin.itens.map((i) => i.parceiroNome))].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })),
         comerciais: negocio.COMERCIAIS, filtrado,
       };
-      return html(res, views.paginaFinanceiro({ ...fin, itens }, msg, filtros, opcoes));
+      // cartoes do topo acompanham os filtros (sem filtro = geral)
+      const hojeBr = agoraBrasilia().toISOString().slice(0, 7);
+      const totais = temFiltros ? negocio.totaisFinanceiro(itens, filtros.mes || hojeBr) : fin.totais;
+      opcoes.mesVence = filtros.mes || hojeBr;
+      return html(res, views.paginaFinanceiro({ ...fin, itens, totais }, msg, filtros, opcoes));
     }
     // ---- Relatorio financeiro por Cliente / Parceiro (tela e CSV) ----
     if (metodo === 'GET' && (path === '/financeiro/relatorio' || path === '/financeiro/relatorio.csv')) {

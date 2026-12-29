@@ -31,3 +31,16 @@ test('vencimento do histórico usa o mês da operação; data manual tem priorid
   assert.equal(vencimentoReceberDe({ fechado_em: '2026-03-15T14:00:00.000Z', vencimento_receber: '2026-04-25' }), '2026-04-25');
   assert.equal(vencimentoPadraoReceber({}), '');
 });
+
+import { totaisFinanceiro } from '../src/negocio.js';
+
+test('cartões do Contas a receber somam só a lista recebida (geral ou filtrada)', () => {
+  const itens = [
+    { bruto: 100, ir: 10, liquidoAposIR: 85, recebido: true, atrasado: false, vencimento: '2026-04-10', temBonif: true, bonificacao: 5, bonifPaga: true },
+    { bruto: 40, ir: 4, liquidoAposIR: 36, recebido: false, atrasado: true, vencimento: '2026-05-10', temBonif: false, bonificacao: 0, bonifPaga: false },
+  ];
+  const geral = totaisFinanceiro(itens, '2026-05');
+  assert.deepEqual([geral.bruto, geral.recebido, geral.aReceber, geral.atrasado, geral.venceNoMes, geral.pago], [140, 100, 40, 40, 40, 5]);
+  const soAbril = totaisFinanceiro([itens[0]], '2026-04');
+  assert.deepEqual([soAbril.bruto, soAbril.aReceber, soAbril.atrasado], [100, 0, 0]);
+});
