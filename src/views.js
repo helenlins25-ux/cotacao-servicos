@@ -957,6 +957,8 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
     ['comercial', 'Comercial', (c) => esc(c.comercial) || '—'],
     ['respostas', 'Respostas', (c) => `${c.respondidas}/${c.convidados}`],
     ['prazo', 'Prazo', (c) => fmtData(c.prazo_resposta)],
+    ['coleta', 'Coleta prevista', (c) => c.data_coleta ? fmtDataSimples(c.data_coleta) : '<span class="muted">—</span>'],
+    ['entrega', 'Entrega prevista', (c) => fmtEntrega(c.data_entrega)],
     ['status', 'Status', (c) => `<span class="tag ${c.status}">${rotuloStatus[c.status] || c.status}</span>`],
     ['veiculo', 'Veículo', (c) => veiculoCel(c)],
     ['faturamento', 'Faturamento', (c) => c.status === 'fechada' ? fmtMoeda(c.faturamento) : '<span class="muted">—</span>'],
@@ -968,7 +970,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
     <tr>
       <td><a href="/cotacoes/${c.id}">#${c.id}</a></td>
       ${COLUNAS.map(([k, , fn]) => `<td data-col="${k}"${cls(k)}>${fn(c)}</td>`).join('')}
-    </tr>`).join('') || `<tr><td colspan="10" class="muted">${opcoes.total ? 'Nenhuma cotação encontrada com estes filtros.' : 'Nenhuma cotação criada ainda.'}</td></tr>`;
+    </tr>`).join('') || `<tr><td colspan="12" class="muted">${opcoes.total ? 'Nenhuma cotação encontrada com estes filtros.' : 'Nenhuma cotação criada ainda.'}</td></tr>`;
   const cabecalho = `<th>#</th>${COLUNAS.map(([k, nome]) => `<th data-col="${k}"${cls(k)}>${nome}</th>`).join('')}`;
   const menuColunas = `
     <details class="colunas-menu" id="colunas-menu" data-tabela="cotacoes">

@@ -1322,7 +1322,7 @@ async function handler(req, res) {
 
     // ---- Lista de cotacoes ----
     // Preferencias de cada usuario (so afetam quem as salvou)
-    const COLUNAS_VALIDAS = { cotacoes: ['cliente', 'trajeto', 'comercial', 'respostas', 'prazo', 'status', 'veiculo', 'faturamento', 'pendencias'] };
+    const COLUNAS_VALIDAS = { cotacoes: ['cliente', 'trajeto', 'comercial', 'respostas', 'prazo', 'coleta', 'entrega', 'status', 'veiculo', 'faturamento', 'pendencias'] };
     if (metodo === 'POST' && path === '/preferencias/colunas' && sessao) {
       const b = await lerBody(req);
       const validas = COLUNAS_VALIDAS[b.tabela];
