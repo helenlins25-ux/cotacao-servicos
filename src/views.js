@@ -323,6 +323,17 @@ function layout(title, body, externo = false) {
     .dlg form { margin:0 0 10px; }
     .dlg form button { width:100%; }
     .dlg #dlg-campo-data { margin-bottom:10px; }
+    .mx-forma { display:inline-block; margin-top:5px; padding:1px 8px; font-size:10.5px; font-style:normal; font-weight:650; letter-spacing:0; text-transform:none; color:var(--ouro-escuro); background:#fffaeb; border:1px solid #efe1b4; border-radius:999px; }
+    .mx-forma.vazio { color:#98a2b3; background:#f8f9fb; border-color:var(--linha); font-weight:500; }
+    .dlg-como { margin:0 0 14px; padding:13px 14px; background:#fffdf6; border:1px solid #efe6cc; border-radius:12px; }
+    .dlg-como-t { font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ouro-escuro); }
+    .dlg-forma { margin-top:4px; font-size:15px; font-weight:700; }
+    .dlg-dados { margin:6px 0 10px; font:inherit; font-size:13.5px; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--texto-2); }
+    .dlg-dados.vazio { color:#98a2b3; }
+    .dlg-edit { margin:0 0 12px; border:1px solid var(--linha); border-radius:12px; background:#fff; }
+    .dlg-edit summary { padding:10px 14px; font-size:13.5px; font-weight:650; cursor:pointer; color:var(--texto-2); }
+    .dlg-edit form { padding:0 14px 14px; }
+    .dlg-edit textarea { min-height:78px; }
     /* ---------- Indicadores (KPI) ---------- */
     .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:16px; margin-bottom:4px; }
     .kpi { --acc:var(--ouro); position:relative; overflow:hidden; min-height:112px; padding:20px 20px 18px; background:#fff;
@@ -1209,6 +1220,7 @@ export function paginaFinanceiro(fin, msg) {
 
 
 // ---------------- CONTAS A PAGAR (despesas da empresa - so ADM) ----------------
+export const FORMAS_PAGAMENTO_VIEW = ['Pix', 'Boleto', 'Transferência (TED/DOC)', 'Cartão de crédito', 'Débito automático', 'Dinheiro', 'Outro'];
 const CATEGORIAS_DESPESA = ['Alvará / Taxas', 'Internet / Telefone', 'Aluguel', 'Salários / Encargos', 'Impostos', 'Contador', 'Sistemas / Software', 'Marketing', 'Outros'];
 export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes', hoje, msg, profits = [], profitTotais = { aPagar: 0, pago: 0 } }) {
   // Uma linha de conta (parcela ou conta unica). gk = chave do grupo (parcelas ficam escondidas ate expandir).
@@ -1231,7 +1243,7 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
     const estilo = `${gk ? 'display:none;' : ''}${vencida ? 'background:#fff7f7' : ''}`;
     return `<tr${gk ? ` class="parcela" data-g="${esc(gk)}"` : ''}${estilo ? ` style="${estilo}"` : ''}>
       <td>${fmtDataSimples(d.venc)}</td>
-      <td>${gk ? '<span class="muted">↳</span> ' : ''}<strong>${esc(d.descricao)}</strong><br><span class="muted">${esc(d.categoria) || 'Sem categoria'}</span></td>
+      <td>${gk ? '<span class="muted">↳</span> ' : ''}<strong>${esc(d.descricao)}</strong><br><span class="muted">${esc(d.categoria) || 'Sem categoria'}${d.forma_pagamento ? ' · ' + esc(d.forma_pagamento) : ''}</span></td>
       <td>${fmtMoeda(d.valor)}</td>
       <td>${situ}</td>
       <td>${acao}${excluir}</td></tr>`;
@@ -1310,7 +1322,7 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
   const celula = (d) => {
     const st = statusDe(d);
     const nota = st === 'paga' ? `✓ paga ${ddmm(d.pagoDia)}` : st === 'vencida' ? `! venceu ${ddmm(d.venc)}` : `vence ${ddmm(d.venc)}`;
-    return `<button type="button" class="mx-cell ${st}" onclick="abrirConta(this)" data-id="${Number(d.id)}" data-nome="${esc(d.descricao)}" data-cat="${esc(d.categoria || 'Sem categoria')}" data-valor="${esc(fmtMoeda(d.valor))}" data-st="${st}" data-venc="${esc(fmtDataSimples(d.venc))}" data-pago="${d.pagoDia ? esc(fmtDataSimples(d.pagoDia)) : ''}" data-pagoiso="${esc(d.pagoDia || '')}">
+    return `<button type="button" class="mx-cell ${st}" onclick="abrirConta(this)" data-id="${Number(d.id)}" data-nome="${esc(d.descricao)}" data-cat="${esc(d.categoria || 'Sem categoria')}" data-catraw="${esc(d.categoria || '')}" data-valnum="${esc(Number(d.valor).toFixed(2))}" data-vencisso="${esc(d.venc)}" data-valor="${esc(fmtMoeda(d.valor))}" data-st="${st}" data-venc="${esc(fmtDataSimples(d.venc))}" data-pago="${d.pagoDia ? esc(fmtDataSimples(d.pagoDia)) : ''}" data-pagoiso="${esc(d.pagoDia || '')}" data-forma="${esc(d.forma_pagamento || '')}" data-dados="${esc(d.dados_pagamento || '')}">
       <span class="mx-v">${fmtMoeda(d.valor)}</span><span class="mx-s">${nota}</span></button>`;
   };
   const linhasMx = [...grupos.values()].sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { sensitivity: 'base' })).map((g) => {
@@ -1319,7 +1331,9 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
       const its = g.itens.filter((d) => d.venc.slice(0, 7) === ym);
       return `<td class="mx-td${ym === mesAtual ? ' mx-hoje' : ''}">${its.length ? its.map(celula).join('') : '<span class="mx-vazio">—</span>'}</td>`;
     }).join('');
-    return `<tr><th scope="row" class="mx-nome"><strong>${esc(g.nome)}</strong><span>${esc(g.categoria || 'Sem categoria')}</span></th>${cels}<td class="mx-total">${fmtMoeda(total)}</td></tr>`;
+    const comForma = g.itens.find((d) => d.forma_pagamento);
+    const formaTag = comForma ? `<em class="mx-forma">${esc(comForma.forma_pagamento)}${g.itens.some((d) => d.dados_pagamento) ? ' · dados salvos' : ''}</em>` : '<em class="mx-forma vazio">Sem forma de pagamento</em>';
+    return `<tr><th scope="row" class="mx-nome"><strong>${esc(g.nome)}</strong><span>${esc(g.categoria || 'Sem categoria')}</span>${formaTag}</th>${cels}<td class="mx-total">${fmtMoeda(total)}</td></tr>`;
   }).join('');
   const somaMes = (ym, filtro) => lista.filter((d) => d.venc.slice(0, 7) === ym && filtro(d)).reduce((a, d) => a + Number(d.valor), 0);
   const cabMx = mesesCols.map((ym) => `<th class="mx-mes${ym === mesAtual ? ' mx-hoje' : ''}">${ymRotulo(ym)}${ym === mesAtual ? '<em>mês atual</em>' : ''}</th>`).join('');
@@ -1353,11 +1367,38 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
         <h3 id="dlg-nome"></h3>
         <div class="dlg-valor" id="dlg-valor"></div>
         <p class="dlg-info" id="dlg-info"></p>
+        <div class="dlg-como" id="dlg-como">
+          <div class="dlg-como-t">Como pagar</div>
+          <div id="dlg-forma" class="dlg-forma"></div>
+          <pre id="dlg-dados" class="dlg-dados"></pre>
+          <button type="button" id="dlg-copiar" class="btn-sec btn-sm" onclick="copiarDados()">Copiar dados</button>
+        </div>
         <form id="dlg-pagar" method="post">
           <input type="hidden" name="pago" id="dlg-pago">
           <div id="dlg-campo-data"><label>Data do pagamento</label><input type="date" name="pago_em" id="dlg-data"></div>
           <button type="submit" id="dlg-btn" class="btn-ouro"></button>
         </form>
+        <details class="dlg-edit" id="dlg-edit">
+          <summary>✏ Editar esta conta</summary>
+          <form id="dlg-form-pagto" method="post">
+            <label>Nome da conta</label>
+            <input name="descricao" id="dlg-ed-nome" required maxlength="200">
+            <div class="row">
+              <div><label>Categoria</label><input name="categoria" id="dlg-ed-cat" list="cats-despesa" maxlength="80" placeholder="Escolha ou digite"></div>
+              <div><label>Valor (R$)</label><input name="valor" id="dlg-ed-valor" type="number" step="0.01" min="0.01" required></div>
+            </div>
+            <label>Vencimento</label>
+            <input name="vencimento" id="dlg-ed-venc" type="date" required>
+            <label>Forma de pagamento</label>
+            <select name="forma_pagamento" id="dlg-sel-forma"><option value="">Não informada</option>${FORMAS_PAGAMENTO_VIEW.map((f) => `<option>${esc(f)}</option>`).join('')}</select>
+            <label>Dados para pagamento</label>
+            <textarea name="dados_pagamento" id="dlg-txt-dados" maxlength="600" placeholder="Chave Pix, ou banco / agência / conta / favorecido, ou código de barras do boleto"></textarea>
+            <label class="check"><input type="checkbox" name="aplicar_nome" value="sim"> Aplicar o nome e a categoria a todos os meses desta conta</label>
+            <label class="check"><input type="checkbox" name="aplicar_todos" value="sim" checked> Usar a mesma forma e dados de pagamento em todos os meses</label>
+            <p class="muted" style="margin:6px 0 10px">Nome, valor e vencimento mudam só neste mês. O pagamento já registrado não é alterado.</p>
+            <button type="submit" class="btn-sm btn-ouro">Salvar alterações</button>
+          </form>
+        </details>
         <form id="dlg-excluir" method="post" onsubmit="return confirm('Excluir esta conta? Isso não pode ser desfeito.')">
           <button type="submit" class="btn-sec btn-sm" style="color:#b42318 !important">Excluir conta</button>
         </form>
@@ -1387,7 +1428,27 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
           btn.textContent = paga ? 'Desfazer pagamento' : 'Marcar como paga';
           btn.className = paga ? 'btn-sec' : 'btn-ouro';
           document.getElementById('dlg-excluir').action = '/financeiro/contas/' + d.id + '/excluir';
+          document.getElementById('dlg-form-pagto').action = '/financeiro/contas/' + d.id + '/editar';
+          document.getElementById('dlg-ed-nome').value = d.nome;
+          document.getElementById('dlg-ed-cat').value = d.catraw;
+          document.getElementById('dlg-ed-valor').value = d.valnum;
+          document.getElementById('dlg-ed-venc').value = d.vencisso;
+          var temDados = Boolean(d.forma || d.dados);
+          document.getElementById('dlg-forma').textContent = d.forma || 'Forma de pagamento não informada';
+          document.getElementById('dlg-dados').textContent = d.dados || 'Ainda sem dados de pagamento. Use “Editar esta conta” abaixo para cadastrar a chave Pix, o banco ou o boleto.';
+          document.getElementById('dlg-dados').className = 'dlg-dados' + (d.dados ? '' : ' vazio');
+          document.getElementById('dlg-copiar').style.display = d.dados ? 'inline-flex' : 'none';
+          document.getElementById('dlg-copiar').textContent = 'Copiar dados';
+          document.getElementById('dlg-sel-forma').value = d.forma || '';
+          document.getElementById('dlg-txt-dados').value = d.dados || '';
+          document.getElementById('dlg-edit').open = false;
           if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+        };
+        window.copiarDados = function () {
+          var txt = document.getElementById('dlg-dados').textContent, b = document.getElementById('dlg-copiar');
+          var ok = function () { b.textContent = '✓ Copiado'; };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, function () {});
+          else { var a = document.createElement('textarea'); a.value = txt; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) {} a.remove(); }
         };
         window.fecharConta = function () { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); };
         dlg.addEventListener('click', function (e) { if (e.target === dlg) window.fecharConta(); });
@@ -1417,6 +1478,10 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
           <div><label>Valor (R$)</label><input name="valor" type="number" step="0.01" min="0.01" required placeholder="0,00"></div>
           <div><label>Vencimento</label><input name="vencimento" type="date" required value="${esc(hoje)}"></div>
           <div><label>Repetir por quantos meses? <span class="muted">(1 = só uma vez)</span></label><input name="repetir" type="number" min="1" max="36" value="1"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>Forma de pagamento <span class="muted">(opcional)</span></label><select name="forma_pagamento"><option value="">Não informada</option>${FORMAS_PAGAMENTO_VIEW.map((f) => `<option>${esc(f)}</option>`).join('')}</select></div>
+          <div style="flex:2"><label>Dados para pagamento <span class="muted">(chave Pix, banco/agência/conta ou boleto)</span></label><textarea name="dados_pagamento" maxlength="600" style="min-height:44px"></textarea></div>
         </div>
         <br><button type="submit">Adicionar</button>
       </form>
