@@ -1,6 +1,6 @@
 // Regras de negocio do modulo LEADS: funil, painel e follow-ups.
 import { leads } from './db.js';
-import { COMERCIAIS, carregarCotacoesProcessadas } from './negocio.js';
+import { COMERCIAIS, carregarCotacoesProcessadas, profitParceiroNoLiquidoDe } from './negocio.js';
 
 export const ETAPAS = [
   { id: 'novo', nome: 'Novo' },
@@ -93,7 +93,7 @@ export async function calcularPainelLeads(tzOffsetHoras = -3) {
         vinculo.leadsComNegocio++; m.comNegocio++;
         vinculo.cotacoesFechadas += fechadas.length;
         const fat = fechadas.reduce((s, c) => s + c.faturamento, 0);
-        const liq = fechadas.reduce((s, c) => s + c.faturamento - Number(c.bonificacao || 0), 0);
+        const liq = fechadas.reduce((s, c) => s + c.faturamento - profitParceiroNoLiquidoDe(c), 0);
         vinculo.faturamento += fat;
         vinculo.liquido += liq;
         vinculo.leadsFechados.push({ lead: l, cotacoes: cs.length, fechadas: fechadas.length, faturamento: fat });

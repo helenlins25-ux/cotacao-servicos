@@ -1065,7 +1065,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
 
 // ---------------- DETALHE (INTERNO) ----------------
 export function paginaDetalheCotacao(c, convites, info) {
-  const { status, faturamento, vencedorNome, percFixo, baseFrete, tz = -3, comerciais = [], expirada, aviso, lead, leadsLista } = info;
+  const { status, faturamento, vencedorNome, percFixo, baseFrete, liquidoDetalhe, contaAntiga = false, tz = -3, comerciais = [], expirada, aviso, lead, leadsLista } = info;
 
   // Vinculo com o modulo Leads
   const optsLeadVinc = ['<option value="">Nenhum (desvincular)</option>']
@@ -1131,17 +1131,23 @@ export function paginaDetalheCotacao(c, convites, info) {
         <div><span class="fech-rot">${c.registro_historico === 'sim' && c.valor_frete_sem_profit_historico != null ? 'Frete sem Profit (base)' : 'Valor do frete fechado'}</span><strong>${fmtMoeda(c.valor_fechado)}</strong></div>
       </div>
       <div class="fech-grid">
-        <div class="fech-item"><span class="fech-rot">Taxa (${rotuloPerc}% sobre ${fmtMoeda(baseCalc)})</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
+        <div class="fech-item"><span class="fech-rot">Ganho (${rotuloPerc}% sobre ${fmtMoeda(baseCalc)})</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
         <div class="fech-sinal">+</div>
         <div class="fech-item"><span class="fech-rot">Profit Stractton</span><span class="fech-val">${fmtMoeda(c.comissao_variavel)}</span></div>
         <div class="fech-sinal">=</div>
         <div class="fech-item destaque"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
-        <div class="fech-item sec"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
+        ${contaAntiga ? `<div class="fech-item sec"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
         <div class="fech-sinal">−</div>
         <div class="fech-item"><span class="fech-rot">Profit do parceiro</span><span class="fech-val">${fmtMoeda(c.bonificacao)}</span></div>
         <div class="fech-sinal">=</div>
-        <div class="fech-item liquido"><span class="fech-rot">Faturamento líquido</span><span class="fech-val">${fmtMoeda(faturamento - Number(c.bonificacao || 0))}</span></div>
+        <div class="fech-item liquido"><span class="fech-rot">Faturamento líquido</span><span class="fech-val">${fmtMoeda(liquidoDetalhe)}</span></div>`
+        : `<div class="fech-item sec"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
+        <div class="fech-sinal">−</div>
+        <div class="fech-item"><span class="fech-rot">IR (10%)</span><span class="fech-val">${fmtMoeda(faturamento * 0.1)}</span></div>
+        <div class="fech-sinal">=</div>
+        <div class="fech-item liquido"><span class="fech-rot">Líquido (após IR)</span><span class="fech-val">${fmtMoeda(faturamento * 0.9)}</span></div>`}
       </div>
+      ${contaAntiga ? '' : `<p class="muted" style="margin:10px 0 0">Profit do parceiro: <strong>${fmtMoeda(c.bonificacao)}</strong>. Ele é repassado ao parceiro e já saiu da base do ganho (frete − Profit Stractton − Profit do parceiro), por isso não é descontado de novo.</p>`}
       <form method="post" action="/cotacoes/${c.id}/comissao" class="fech-form">
         <div class="fech-form-titulo">✏️ Editar valores</div>
         <div class="fech-form-campos">
@@ -1379,8 +1385,8 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
     <div class="kpis">
       <div class="kpi roxo"><div class="n">${fmtMoeda(totais.bruto)}</div><div class="l">Faturamento bruto</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.ir)}</div><div class="l">Imposto de renda (10% do bruto)</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(totais.profitParceiro)}</div><div class="l">Profit do parceiro (pago ou a pagar)</div></div>
-      <div class="kpi verd"><div class="n">${fmtMoeda(totais.liquidoAposIR)}</div><div class="l">Líquido (bruto − IR − profit do parceiro)</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(totais.profitParceiro)}</div><div class="l">Profit do parceiro (repasse, fora do líquido)</div></div>
+      <div class="kpi verd"><div class="n">${fmtMoeda(totais.liquidoAposIR)}</div><div class="l">Líquido (bruto − IR)</div></div>
     </div>
     <br>
     <div class="kpis">
@@ -1806,7 +1812,7 @@ export function paginaIndicadores(ind, ehAdm, periodos) {
 
     <h2 style="margin:0 0 10px">📊 Resultado das cotações</h2>
     <div class="kpis">
-      ${kpi('verd', fmtMoeda(ind.liquido), 'Líquido (bruto − IR − profit do parceiro)')}
+      ${kpi('verd', fmtMoeda(ind.liquido), 'Líquido (bruto − IR)')}
       ${kpi('roxo', fmtMoeda(ind.bruto), 'Faturamento bruto')}
       ${kpi('amar', fmtMoeda(ind.ir), 'Imposto de renda (10%)')}
       ${kpi('amar', fmtMoeda(ind.profit), 'Profit dos parceiros')}
@@ -2203,7 +2209,7 @@ export function paginaRelatorioFinanceiro(r) {
 
   return layout(`Relatório por ${rotulo}`, `
     <h1>📊 Relatório financeiro por ${rotulo}</h1>
-    <p class="muted">Apenas cotações fechadas. Bruto = percentual da cotação sobre o frete (nas novas cotações, o frete total menos o Profit Stractton) + Profit Stractton. O percentual padrão é 2%; registros históricos preservam a planilha. IR = 10% do bruto. Líquido = bruto − IR − Profit do parceiro.</p>
+    <p class="muted">Apenas cotações fechadas. Bruto = percentual da cotação sobre o frete (nas novas cotações, o frete total menos o Profit Stractton e menos o Profit do parceiro) + Profit Stractton. O percentual padrão é 2%; registros históricos preservam a planilha. IR = 10% do bruto. Líquido = bruto − IR (o Profit do parceiro já sai da base do ganho).</p>
     <div class="card">
       <form method="get" action="/financeiro/relatorio" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0">
         <div><label style="margin:0 0 2px">Agrupar por</label>
@@ -3058,14 +3064,14 @@ export function paginaLancarOperacao({ valores = {}, opcoes = {}, erro = null, o
         document.getElementById('op-recebido-box').style.display = sit === 'pago' ? '' : 'none';
         var frete = num(document.getElementById('op-frete').value), perc = num(document.getElementById('op-perc').value) || 0;
         var ps = num(document.getElementById('op-ps').value), pp = num(document.getElementById('op-pp').value);
-        var base = Math.max(0, frete - ps), taxa = base * perc / 100, bruto = taxa + ps, ir = bruto * 0.10, liq = bruto - ir - pp;
+        var base = Math.max(0, frete - ps - pp), ganho = base * perc / 100, bruto = ganho + ps, ir = bruto * 0.10, liq = bruto - ir;
         var box = document.getElementById('op-previa');
         if (!frete) { box.innerHTML = '<span>Digite o valor do frete para ver o cálculo.</span>'; return; }
-        box.innerHTML = '<div><span>Base (frete − Profit Stractton)</span><b>' + brl(base) + '</b></div>'
-          + '<div><span>Taxa (' + perc + '% da base)</span><b>' + brl(taxa) + '</b></div>'
+        box.innerHTML = '<div><span>Base (frete − Profit Stractton − Profit do parceiro)</span><b>' + brl(base) + '</b></div>'
+          + '<div><span>Ganho (' + perc + '% da base)</span><b>' + brl(ganho) + '</b></div>'
           + '<div><span>Faturamento bruto</span><b>' + brl(bruto) + '</b></div>'
           + '<div><span>IR (10%)</span><b>' + brl(ir) + '</b></div>'
-          + '<div><span>Líquido (bruto − IR − profit do parceiro)</span><b>' + brl(liq) + '</b></div>';
+          + '<div><span>Líquido (bruto − IR)</span><b>' + brl(liq) + '</b></div>';
       }
       f.addEventListener('input', atualizar); f.addEventListener('change', atualizar); atualizar();
     })();
@@ -3104,7 +3110,7 @@ export function paginaLoteOperacoes({ colunas = [], texto = '', erro = null, pre
       <div class="kpi ${err.length ? 'roxo' : 'amar'}"><div class="n">${err.length}</div><div class="l">Com erro (não entram)</div></div>
       <div class="kpi"><div class="n">${fmtMoeda(soma(ok, (l) => l.dados.cancelada ? 0 : l.dados.valorFrete))}</div><div class="l">Soma do valor dos fretes</div></div>
       <div class="kpi"><div class="n">${fmtMoeda(soma(ok, (l) => l.calc.bruto))}</div><div class="l">Faturamento bruto</div></div>
-      <div class="kpi verd"><div class="n">${fmtMoeda(soma(ok, (l) => l.calc.liquido))}</div><div class="l">Líquido (bruto − IR − profit do parceiro)</div></div>
+      <div class="kpi verd"><div class="n">${fmtMoeda(soma(ok, (l) => l.calc.liquido))}</div><div class="l">Líquido (bruto − IR)</div></div>
     </div>
     <p class="muted">Compare estes totais com a planilha antes de confirmar. Se algum valor estiver diferente, não confirme e me avise.</p>` : '';
   return layout('Lançar várias operações', `
@@ -3112,7 +3118,7 @@ export function paginaLoteOperacoes({ colunas = [], texto = '', erro = null, pre
     <p class="muted">Na planilha, selecione as linhas (pode incluir o cabeçalho), copie com <strong>Ctrl+C</strong> e cole na caixa abaixo com <strong>Ctrl+V</strong>. Nada é gravado antes da conferência.</p>
     ${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
     <div class="card">
-      <p class="muted"><strong>Ordem das colunas (como na sua planilha):</strong> ${colunas.map((c) => esc(c)).join(' · ')}. A coluna "2%" é ignorada: o sistema usa 2% sobre (frete − Profit Stractton).</p>
+      <p class="muted"><strong>Ordem das colunas (como na sua planilha):</strong> ${colunas.map((c) => esc(c)).join(' · ')}. A coluna "2%" é ignorada: o ganho é 2% sobre (frete − Profit Stractton − Profit do parceiro).</p>
       <form method="post" action="/operacoes/lote/previsualizar">
         <textarea name="texto" rows="${previa ? 4 : 12}" placeholder="Cole aqui as linhas copiadas do Excel" style="font-family:monospace;font-size:12px;white-space:pre">${esc(texto)}</textarea>
         <div style="margin-top:12px"><button type="submit" class="btn-ouro">${previa ? 'Conferir de novo' : 'Conferir antes de lançar'}</button> <a class="btn btn-sec" href="/operacoes/nova">Lançar uma só</a></div>

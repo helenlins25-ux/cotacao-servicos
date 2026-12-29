@@ -33,26 +33,36 @@ export function percentualFaturamentoDe(cotacao) {
   return valor == null || valor === '' ? PERC_FIXO : Number(valor);
 }
 
-// Base de calculo do percentual.
-// Novas cotacoes: valor total do frete MENOS o Profit Stractton.
-// Historico importado: o "frete sem Profit" da planilha ja vem sem o profit, entao nao desconta de novo.
+// Registros importados da planilha antiga (CSV) mantem a conta antiga; o resto usa a regra atual.
+export const ehImportadoDaPlanilha = (c) => c.registro_historico === 'sim' && c.lancamento_manual !== 'sim';
+
+// Base de calculo do GANHO (percentual).
+// Regra atual: valor total do frete MENOS o Profit Stractton MENOS o Profit do parceiro.
+//   Ex.: 4.100 - 300 - 300 = 3.500 -> ganho de 2% = 70.
+// Importado da planilha: o "frete sem Profit" ja vem sem os profits, entao nao desconta de novo.
 export function baseFreteDe(cotacao) {
   const frete = Number(cotacao.valor_fechado || 0);
-  if (cotacao.registro_historico === 'sim' && cotacao.lancamento_manual !== 'sim') return frete;
-  return Math.max(0, frete - Number(cotacao.comissao_variavel || 0));
+  if (ehImportadoDaPlanilha(cotacao)) return frete;
+  return Math.max(0, frete - Number(cotacao.comissao_variavel || 0) - Number(cotacao.bonificacao || 0));
 }
 
-// Faturamento TOTAL de uma cotacao fechada = percentual sobre (frete - Profit Stractton) + Profit Stractton.
+// Faturamento (bruto) de uma cotacao fechada = GANHO (percentual sobre a base) + Profit Stractton.
 export function faturamentoDe(cotacao) {
   if (!cotacao.fechado_em || cotacao.valor_fechado == null) return 0;
-  const fixo = baseFreteDe(cotacao) * percentualFaturamentoDe(cotacao);
+  const ganho = baseFreteDe(cotacao) * percentualFaturamentoDe(cotacao);
   const comissao = Number(cotacao.comissao_variavel || 0);
-  return fixo + comissao;
+  return ganho + comissao;
 }
 
-// Faturamento LIQUIDO = total - bonificacao paga ao parceiro.
+// Quanto do Profit do parceiro ainda precisa ser descontado no liquido.
+// Na regra atual ele ja saiu da base do ganho (e e repassado ao parceiro), entao nao desconta de novo.
+export function profitParceiroNoLiquidoDe(cotacao) {
+  return ehImportadoDaPlanilha(cotacao) ? Number(cotacao.bonificacao || 0) : 0;
+}
+
+// Faturamento LIQUIDO (antes do IR) = bruto - o que ainda deve sair do bruto.
 export function faturamentoLiquidoDe(cotacao) {
-  return faturamentoDe(cotacao) - Number(cotacao.bonificacao || 0);
+  return faturamentoDe(cotacao) - profitParceiroNoLiquidoDe(cotacao);
 }
 
 // Assinatura (hash) do estado atual dos dados. A tela consulta isto de tempos em tempos e
@@ -201,7 +211,7 @@ export async function calcularFinanceiro(tz = -3) {
     const bonifPaga = temBonif && Boolean(c.bonificacao_paga_em);
     const bruto = c.faturamento;
     const ir = bruto * PERC_IR;
-    const liquidoAposIR = bruto - ir - bonificacao;
+    const liquidoAposIR = bruto - ir - profitParceiroNoLiquidoDe(c);
     const vencimento = vencimentoReceberDe(c, tz);
     const atrasado = !recebido && Boolean(vencimento) && vencimento < hoje;
     const fechamentoDia = c.fechado_em ? (() => {
@@ -283,7 +293,7 @@ export async function calcularDashboard() {
     if (c.status === 'fechada' && c.parceiro_vencedor) {
       fechamentosPorParceiro[c.parceiro_vencedor] = (fechamentosPorParceiro[c.parceiro_vencedor] || 0) + 1;
       faturamentoTotal += c.faturamento;
-      bonificacoesTotal += Number(c.bonificacao || 0);
+      bonificacoesTotal += profitParceiroNoLiquidoDe(c);
     }
   }
   const faturamentoLiquido = faturamentoTotal - bonificacoesTotal;
@@ -302,7 +312,7 @@ export async function calcularDashboard() {
     if (c.status === 'fechada') {
       porComercial[com].fechadas++;
       porComercial[com].faturamento += c.faturamento;
-      porComercial[com].liquido += (c.faturamento - Number(c.bonificacao || 0));
+      porComercial[com].liquido += (c.faturamento - profitParceiroNoLiquidoDe(c));
     }
   }
 

@@ -436,7 +436,7 @@ function lerFormOperacao(b) {
   if (!cancelada && (frete == null || Number.isNaN(frete) || frete <= 0)) return { erro: 'Informe o valor do frete (maior que zero).' };
   if ([profitS, profitP].some((x) => Number.isNaN(x) || x < 0)) return { erro: 'Os profits devem ser números positivos ou zero.' };
   if (!Number.isFinite(perc) || perc < 0 || perc > 100) return { erro: 'O percentual deve estar entre 0 e 100.' };
-  if (!cancelada && profitS > frete) return { erro: 'O Profit Stractton não pode ser maior que o valor do frete.' };
+  if (!cancelada && profitS + profitP > frete) return { erro: 'A soma dos profits (Stractton + parceiro) não pode ser maior que o valor do frete.' };
   const recebidoEm = /^\d{4}-\d{2}-\d{2}$/.test(String(b.recebido_em || '')) ? b.recebido_em : dia;
   return { dados: {
     data: dia, cliente, parceiro, comercial: b.comercial, origem, destino,
@@ -485,11 +485,12 @@ function limparPreviasLote() { const agora = Date.now(); for (const [k, v] of pr
 const chaveOperacao = (d, cliente, parceiro) => [d.data, normalizarTexto(cliente), normalizarTexto(parceiro), normalizarTexto(d.origem), normalizarTexto(d.destino), Number(d.valorFrete ?? 0).toFixed(2)].join('|');
 // Calcula o que o sistema vai registrar (mesma regra do faturamento)
 function calcularOperacao(d) {
-  if (d.cancelada) return { bruto: 0, ir: 0, liquido: 0 };
-  const base = Math.max(0, d.valorFrete - d.profitStractton);
-  const bruto = base * d.percentual + d.profitStractton;
+  if (d.cancelada) return { base: 0, ganho: 0, bruto: 0, ir: 0, liquido: 0 };
+  const base = Math.max(0, d.valorFrete - d.profitStractton - d.profitParceiro);
+  const ganho = base * d.percentual;
+  const bruto = ganho + d.profitStractton;
   const ir = bruto * negocio.PERC_IR;
-  return { bruto, ir, liquido: bruto - ir - d.profitParceiro };
+  return { base, ganho, bruto, ir, liquido: bruto - ir };
 }
 async function analisarLote(texto) {
   const linhas = lerLinhasPlanilha(texto, negocio.COMERCIAIS);
@@ -1764,7 +1765,7 @@ async function handler(req, res) {
       else if (url.searchParams.get('lead_ok')) aviso = { tipo: 'ok', texto: '✅ Vínculo com o lead atualizado.' };
       const leadVinc = c.lead_id ? await leads.obter(c.lead_id) : null;
       return html(res, views.paginaDetalheCotacao(c, convComNome, {
-        status, faturamento, vencedorNome, tz: TZ_OFFSET_HORAS, comerciais: negocio.COMERCIAIS, percFixo: negocio.percentualFaturamentoDe(c), baseFrete: negocio.baseFreteDe(c), expirada: negocio.expirada(c), aviso,
+        status, faturamento, vencedorNome, tz: TZ_OFFSET_HORAS, comerciais: negocio.COMERCIAIS, percFixo: negocio.percentualFaturamentoDe(c), baseFrete: negocio.baseFreteDe(c), liquidoDetalhe: negocio.faturamentoLiquidoDe(c), contaAntiga: negocio.ehImportadoDaPlanilha(c), expirada: negocio.expirada(c), aviso,
         lead: leadVinc, leadsLista: await leads.listar(),
       }));
     }
