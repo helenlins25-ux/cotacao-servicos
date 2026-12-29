@@ -956,7 +956,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
     ['trajeto', 'Trajeto', (c) => `${esc(c.origem)} → ${esc(c.destino)}`],
     ['comercial', 'Comercial', (c) => esc(c.comercial) || '—'],
     ['respostas', 'Respostas', (c) => `${c.respondidas}/${c.convidados}`],
-    ['prazo', 'Prazo', (c) => fmtData(c.prazo_resposta)],
+    ['prazo', 'Prazo de resposta', (c) => fmtData(c.prazo_resposta)],
     ['coleta', 'Coleta prevista', (c) => c.data_coleta ? fmtDataSimples(c.data_coleta) : '<span class="muted">—</span>'],
     ['entrega', 'Entrega prevista', (c) => fmtEntrega(c.data_entrega)],
     ['status', 'Status', (c) => `<span class="tag ${c.status}">${rotuloStatus[c.status] || c.status}</span>`],
