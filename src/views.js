@@ -972,9 +972,9 @@ function seletorColunas(tabela, colunas, ocultas) {
     <script>
     (function(){
       var menu=document.currentScript.previousElementSibling; if(!menu) return;
-      var tab=document.getElementById('tab-${tabela}');
       var boxes=[].slice.call(menu.querySelectorAll('input[type=checkbox]'));
       function aplicar(){
+        var tab=document.getElementById('tab-${tabela}'); /* a tabela vem depois do botao: procurar so na hora do clique */
         var ocultas=[];
         boxes.forEach(function(b){
           if(!b.checked) ocultas.push(b.value);
