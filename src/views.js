@@ -350,6 +350,8 @@ function layout(title, body, externo = false) {
     .filtros { display:grid; grid-template-columns:minmax(220px,2fr) repeat(3,minmax(150px,1fr)) auto; gap:12px; align-items:end; margin:0 0 16px; padding:14px 16px; background:#f8f9fb; border:1px solid var(--linha); border-radius:13px; }
     .filtros label { margin:0 0 5px; }
     .filtro-acoes { display:flex; gap:8px; }
+    .filtros-6 { grid-template-columns:minmax(220px,2fr) repeat(5,minmax(130px,1fr)) auto; }
+    @media (max-width:1700px) { .filtros-6 { grid-template-columns:repeat(3,1fr); } .filtros-6 .filtro-busca, .filtros-6 .filtro-acoes { grid-column:1 / -1; } }
     @media (max-width:1000px) { .filtros { grid-template-columns:1fr 1fr; } .filtro-busca { grid-column:1 / -1; } .filtro-acoes { grid-column:1 / -1; } }
     @media (max-width:640px) { .filtros { grid-template-columns:1fr; } }
     /* ---------- Indicadores (KPI) ---------- */
@@ -1281,8 +1283,25 @@ function abasFinanceiro(ativa) {
   </div>`;
 }
 
-export function paginaFinanceiro(fin, msg) {
+export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
   const { itens, totais } = fin;
+  const f = filtros;
+  const temFiltro = Boolean(f.q || f.cliente || f.parceiro || f.situacao || f.comercial || f.mes);
+  const sel = (lista, atual, vazio) => [`<option value="">${vazio}</option>`].concat(lista.map((n) => `<option value="${esc(n)}" ${atual === n ? 'selected' : ''}>${esc(n)}</option>`)).join('');
+  const optSit = [['', 'Todas as situações'], ['a_receber', 'A receber'], ['atrasado', 'Atrasadas'], ['recebido', 'Recebidas']]
+    .map(([v, r]) => `<option value="${v}" ${f.situacao === v ? 'selected' : ''}>${r}</option>`).join('');
+  const fl = opcoes.filtrado || { qtd: itens.length, bruto: 0, aReceber: 0, recebido: 0 };
+  const barraFiltros = `
+      <form method="get" action="/financeiro" class="filtros filtros-6">
+        <div class="filtro-busca"><label>Buscar</label><input type="search" name="q" value="${esc(f.q || '')}" placeholder="Cliente, parceiro, cidade ou nº da cotação"></div>
+        <div><label>Cliente</label><select name="cliente" onchange="this.form.submit()">${sel(opcoes.clientes || [], f.cliente, 'Todos os clientes')}</select></div>
+        <div><label>Parceiro</label><select name="parceiro" onchange="this.form.submit()">${sel(opcoes.parceiros || [], f.parceiro, 'Todos os parceiros')}</select></div>
+        <div><label>Situação</label><select name="situacao" onchange="this.form.submit()">${optSit}</select></div>
+        <div><label>Comercial</label><select name="comercial" onchange="this.form.submit()">${sel(opcoes.comerciais || [], f.comercial, 'Todos os comerciais')}</select></div>
+        <div><label>Vencimento (mês)</label><input type="month" name="mes" value="${esc(f.mes || '')}" onchange="this.form.submit()"></div>
+        <div class="filtro-acoes"><button type="submit">Filtrar</button>${temFiltro ? '<a class="btn btn-sec" href="/financeiro">Limpar filtros</a>' : ''}</div>
+      </form>
+      ${temFiltro ? `<p class="muted"><strong>${fl.qtd}</strong> de ${opcoes.total || 0} cotações · Faturamento bruto <strong>${fmtMoeda(fl.bruto)}</strong> · A receber <strong>${fmtMoeda(fl.aReceber)}</strong> · Recebido <strong>${fmtMoeda(fl.recebido)}</strong></p>` : ''}`;
 
   const linhas = itens.map((c) => {
     const bonifCel = c.temBonif ? fmtMoeda(c.bonificacao) : '<span class="muted">—</span>';
@@ -1323,7 +1342,7 @@ export function paginaFinanceiro(fin, msg) {
       <td><strong>${fmtMoeda(c.liquidoAposIR)}</strong></td>
       <td>${form}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="9" class="muted">Nenhuma cotação fechada ainda.</td></tr>';
+  }).join('') || `<tr><td colspan="9" class="muted">${temFiltro ? 'Nenhuma cotação encontrada com estes filtros.' : 'Nenhuma cotação fechada ainda.'}</td></tr>`;
 
   return layout('Financeiro', `
     <h1>💳 Financeiro</h1>
@@ -1345,6 +1364,7 @@ export function paginaFinanceiro(fin, msg) {
     <div class="card">
       <h2>Cotações fechadas</h2>
       <p class="muted">Marque se já recebemos o faturamento do parceiro. O vencimento padrão é o dia 10 do mês seguinte ao fechamento (pode ser trocado em cada cotação). O pagamento do profit do parceiro é controlado na aba <a href="/financeiro/contas">Contas a pagar</a>.</p>
+      ${barraFiltros}
       <div class="tabela-wrap"><table>
         <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>Vencimento</th><th>IR (10% do bruto)</th><th>Profit do parceiro</th><th>Líquido</th><th>Controle</th></tr></thead>
         <tbody>${linhas}</tbody>
