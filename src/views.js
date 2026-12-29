@@ -1033,7 +1033,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
 
 // ---------------- DETALHE (INTERNO) ----------------
 export function paginaDetalheCotacao(c, convites, info) {
-  const { status, faturamento, vencedorNome, percFixo, expirada, aviso, lead, leadsLista } = info;
+  const { status, faturamento, vencedorNome, percFixo, baseFrete, expirada, aviso, lead, leadsLista } = info;
 
   // Vinculo com o modulo Leads
   const optsLeadVinc = ['<option value="">Nenhum (desvincular)</option>']
@@ -1083,7 +1083,8 @@ export function paginaDetalheCotacao(c, convites, info) {
   // bloco de fechamento/faturamento (INTERNO - nunca exibido ao parceiro)
   let blocoFechamento = '';
   if (status === 'fechada') {
-    const fixo = Number(c.valor_fechado || 0) * percFixo;
+    const baseCalc = baseFrete != null ? baseFrete : Number(c.valor_fechado || 0);
+    const fixo = baseCalc * percFixo;
     const rotuloPerc = (percFixo * 100).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
     blocoFechamento = `
     <div class="card">
@@ -1093,7 +1094,7 @@ export function paginaDetalheCotacao(c, convites, info) {
         <div><span class="fech-rot">${c.registro_historico === 'sim' && c.valor_frete_sem_profit_historico != null ? 'Frete sem Profit (base)' : 'Valor do frete fechado'}</span><strong>${fmtMoeda(c.valor_fechado)}</strong></div>
       </div>
       <div class="fech-grid">
-        <div class="fech-item"><span class="fech-rot">Taxa (${rotuloPerc}%)</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
+        <div class="fech-item"><span class="fech-rot">Taxa (${rotuloPerc}% sobre ${fmtMoeda(baseCalc)})</span><span class="fech-val">${fmtMoeda(fixo)}</span></div>
         <div class="fech-sinal">+</div>
         <div class="fech-item"><span class="fech-rot">Profit Stractton</span><span class="fech-val">${fmtMoeda(c.comissao_variavel)}</span></div>
         <div class="fech-sinal">=</div>
@@ -2086,7 +2087,7 @@ export function paginaRelatorioFinanceiro(r) {
 
   return layout(`Relatório por ${rotulo}`, `
     <h1>📊 Relatório financeiro por ${rotulo}</h1>
-    <p class="muted">Apenas cotações fechadas. Bruto = percentual da cotação sobre o frete + Profit Stractton. Nas novas cotações, o percentual padrão é 2%; registros históricos preservam a planilha. IR = 10% do bruto. Líquido = bruto − IR − Profit do parceiro.</p>
+    <p class="muted">Apenas cotações fechadas. Bruto = percentual da cotação sobre o frete (nas novas cotações, o frete total menos o Profit Stractton) + Profit Stractton. O percentual padrão é 2%; registros históricos preservam a planilha. IR = 10% do bruto. Líquido = bruto − IR − Profit do parceiro.</p>
     <div class="card">
       <form method="get" action="/financeiro/relatorio" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0">
         <div><label style="margin:0 0 2px">Agrupar por</label>

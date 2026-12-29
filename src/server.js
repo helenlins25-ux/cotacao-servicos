@@ -1548,7 +1548,7 @@ async function handler(req, res) {
       else if (url.searchParams.get('lead_ok')) aviso = { tipo: 'ok', texto: '✅ Vínculo com o lead atualizado.' };
       const leadVinc = c.lead_id ? await leads.obter(c.lead_id) : null;
       return html(res, views.paginaDetalheCotacao(c, convComNome, {
-        status, faturamento, vencedorNome, percFixo: negocio.percentualFaturamentoDe(c), expirada: negocio.expirada(c), aviso,
+        status, faturamento, vencedorNome, percFixo: negocio.percentualFaturamentoDe(c), baseFrete: negocio.baseFreteDe(c), expirada: negocio.expirada(c), aviso,
         lead: leadVinc, leadsLista: await leads.listar(),
       }));
     }
