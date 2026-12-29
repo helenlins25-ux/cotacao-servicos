@@ -262,6 +262,10 @@ function layout(title, body, externo = false) {
 
     /* ---------- Tabelas ---------- */
     .col-oculta { display:none; }
+    .editar-dados { margin-top:14px; }
+    .editar-dados summary { list-style:none; cursor:pointer; display:inline-block; }
+    .editar-dados summary::-webkit-details-marker { display:none; }
+    .form-editar { margin-top:14px; padding-top:14px; border-top:1px solid var(--linha); }
     .colunas-menu { position:relative; display:inline-block; }
     .colunas-menu summary { list-style:none; cursor:pointer; }
     .colunas-menu summary::-webkit-details-marker { display:none; }
@@ -633,6 +637,7 @@ function layout(title, body, externo = false) {
     (function () {
       var base = null, aviso = null, ocupado = false;
       function editando() {
+        if (document.querySelector('.editar-dados[open]')) return true;
         var a = document.activeElement;
         return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'button' && a.type !== 'submit';
       }
@@ -757,6 +762,18 @@ const fmtDataSimples = (d) => {
   else iso = String(d).slice(0, 10);
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+};
+const dataParaInput = (d) => {
+  if (!d) return '';
+  const iso = d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '';
+};
+// Instante (UTC) -> "YYYY-MM-DDTHH:MM" no fuso da empresa, para o campo datetime-local
+const prazoParaInput = (v, tz = -3) => {
+  if (!v) return '';
+  const d = new Date(v instanceof Date ? v : (String(v).includes('T') ? v : String(v).replace(' ', 'T') + 'Z'));
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() + tz * 3600 * 1000).toISOString().slice(0, 16);
 };
 const fmtEntrega = (d) => (d ? fmtDataSimples(d) : 'A combinar');
 
@@ -1033,7 +1050,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
 
 // ---------------- DETALHE (INTERNO) ----------------
 export function paginaDetalheCotacao(c, convites, info) {
-  const { status, faturamento, vencedorNome, percFixo, baseFrete, expirada, aviso, lead, leadsLista } = info;
+  const { status, faturamento, vencedorNome, percFixo, baseFrete, tz = -3, comerciais = [], expirada, aviso, lead, leadsLista } = info;
 
   // Vinculo com o modulo Leads
   const optsLeadVinc = ['<option value="">Nenhum (desvincular)</option>']
@@ -1079,6 +1096,11 @@ export function paginaDetalheCotacao(c, convites, info) {
       <td style="text-align:right">${acoes}</td>
     </tr>`;
   }).join('');
+
+  const veiculosEd = ['Fiorino', 'VUC', 'Van', 'Caminhão 3/4', 'Caminhão Toco', 'Caminhão Truck', 'Carreta', 'Bitrem'];
+  if (c.tipo_veiculo && !veiculosEd.includes(c.tipo_veiculo)) veiculosEd.push(c.tipo_veiculo);
+  const optsVeicEd = ['<option value="">—</option>'].concat(veiculosEd.map((v) => `<option value="${esc(v)}" ${v === c.tipo_veiculo ? 'selected' : ''}>${esc(v)}</option>`)).join('');
+  const optsComEd = comerciais.map((n) => `<option value="${esc(n)}" ${n === c.comercial ? 'selected' : ''}>${esc(n)}</option>`).join('');
 
   // bloco de fechamento/faturamento (INTERNO - nunca exibido ao parceiro)
   let blocoFechamento = '';
@@ -1192,10 +1214,35 @@ export function paginaDetalheCotacao(c, convites, info) {
         <div><label>Prazo para resposta</label>${fmtData(c.prazo_resposta)}</div>
       </div>
       ${c.observacoes ? `<label>Observações</label><div class="muted">${esc(c.observacoes)}</div>` : ''}
-      <form method="post" action="/cotacoes/${c.id}/quimico" style="margin:14px 0 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
-        <label class="check" style="margin:0"><input type="checkbox" name="produto_quimico" value="sim" ${c.produto_quimico === 'sim' ? 'checked' : ''}> ⚠️ Produto químico <span class="muted">(parceiro vencedor anexa CNH e curso MOPP)</span></label>
-        <button type="submit" style="padding:6px 14px;font-size:13px">Salvar</button>
-      </form>
+      <details class="editar-dados">
+        <summary class="btn btn-sec">✏ Editar dados da cotação</summary>
+        <form method="post" action="/cotacoes/${c.id}/editar" class="form-editar">
+          <div class="row">
+            <div><label>Origem</label><input name="origem" required value="${esc(c.origem)}"></div>
+            <div><label>Destino</label><input name="destino" required value="${esc(c.destino)}"></div>
+          </div>
+          <div class="row">
+            <div><label>Produto</label><input name="produto" value="${esc(c.produto || '')}"></div>
+            <div><label>Tipo de veículo</label><select name="tipo_veiculo">${optsVeicEd}</select></div>
+            <div><label>Comercial responsável</label><select name="comercial" required>${optsComEd}</select></div>
+          </div>
+          <div class="row">
+            <div><label>Peso da carga (kg)</label><input name="peso_kg" type="number" step="0.01" min="0" value="${Number(c.peso_kg || 0)}"></div>
+            <div><label>Volume</label><input name="volume" value="${esc(c.volume || '')}"></div>
+            <div><label>Valor da mercadoria (R$)</label><input name="valor_mercadoria" type="number" step="0.01" min="0" value="${Number(c.valor_mercadoria || 0)}"></div>
+          </div>
+          <div class="row">
+            <div><label>Data da coleta</label><input name="data_coleta" type="date" value="${dataParaInput(c.data_coleta)}"></div>
+            <div><label>Data da entrega <span class="muted">(vazio = a combinar)</span></label><input name="data_entrega" type="date" value="${dataParaInput(c.data_entrega)}"></div>
+            <div><label>Prazo para resposta</label><input name="prazo_resposta" type="datetime-local" value="${prazoParaInput(c.prazo_resposta, tz)}"></div>
+          </div>
+          <label>Observações</label>
+          <textarea name="observacoes" rows="3">${esc(c.observacoes || '')}</textarea>
+          <label class="check"><input type="checkbox" name="produto_quimico" value="sim" ${c.produto_quimico === 'sim' ? 'checked' : ''}> ⚠ Produto químico <span class="muted">(parceiro vencedor anexa CNH e curso MOPP)</span></label>
+          <p class="muted">Os parceiros que já receberam o e-mail não são avisados da mudança.</p>
+          <button type="submit">Salvar alterações</button>
+        </form>
+      </details>
     </div>
     ${blocoLead}
     ${blocoFechamento}
