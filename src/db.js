@@ -152,6 +152,11 @@ export async function inicializarBanco() {
   // Contas importadas da planilha: chave estavel evita duplicar ao reenviar o arquivo
   await query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS chave_importacao TEXT`);
   await query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_despesas_chave_importacao ON despesas(chave_importacao)`);
+  // Como pagar cada conta: forma (Pix, boleto...) e dados (chave Pix, banco/agencia/conta, codigo do boleto)
+  await query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS forma_pagamento TEXT`);
+  await query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS dados_pagamento TEXT`);
+  // 'sim' quando a conta foi editada na tela: a reimportacao da planilha nao sobrescreve a edicao
+  await query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS editado_manual TEXT`);
   // Dados cadastrais do lead consultados pelo CNPJ (Receita Federal)
   for (const col of ['cnpj', 'razao_social', 'endereco', 'atividade', 'situacao_cadastral']) {
     await query(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS ${col} TEXT`);
@@ -250,9 +255,19 @@ export const despesas = {
   obter: async (id) => (await query('SELECT * FROM despesas WHERE id = $1', [Number(id)])).rows[0],
   criar: async (d) =>
     (await query(
-      'INSERT INTO despesas (descricao, categoria, valor, vencimento) VALUES ($1,$2,$3,$4) RETURNING *',
-      [d.descricao, d.categoria || null, d.valor, d.vencimento]
+      'INSERT INTO despesas (descricao, categoria, valor, vencimento, forma_pagamento, dados_pagamento) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
+      [d.descricao, d.categoria || null, d.valor, d.vencimento, d.forma_pagamento || null, d.dados_pagamento || null]
     )).rows[0],
+  atualizarConta: async (id, d) =>
+    (await query(
+      "UPDATE despesas SET descricao = $2, categoria = $3, valor = $4, vencimento = $5, forma_pagamento = $6, dados_pagamento = $7, editado_manual = 'sim' WHERE id = $1 RETURNING *",
+      [Number(id), d.descricao, d.categoria || null, d.valor, d.vencimento, d.forma_pagamento || null, d.dados_pagamento || null]
+    )).rows[0],
+  atualizarNomeCategoria: async (id, descricao, categoria) =>
+    (await query("UPDATE despesas SET descricao = $2, categoria = $3, editado_manual = 'sim' WHERE id = $1 RETURNING *", [Number(id), descricao, categoria || null])).rows[0],
+  atualizarPagamento: async (id, forma, dados) =>
+    (await query('UPDATE despesas SET forma_pagamento = $2, dados_pagamento = $3 WHERE id = $1 RETURNING *',
+      [Number(id), forma || null, dados || null])).rows[0],
   // pago_em = "YYYY-MM-DD" ou null (volta para "a pagar")
   marcarPaga: async (id, pago_em) =>
     (await query('UPDATE despesas SET pago_em = $2 WHERE id = $1 RETURNING *', [Number(id), pago_em || null])).rows[0],

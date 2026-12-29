@@ -469,6 +469,18 @@ function dividirBuffer(buf, sep) {
 
 // Importa as contas a pagar da planilha. pagasAte ("YYYY-MM-DD" ou ''): contas com vencimento ate essa data
 // entram como pagas; contas com "quitado" na observacao entram como pagas sempre.
+// Formas de pagamento aceitas nas contas a pagar
+const FORMAS_PAGAMENTO = ['Pix', 'Boleto', 'Transferência (TED/DOC)', 'Cartão de crédito', 'Débito automático', 'Dinheiro', 'Outro'];
+function lerPagamento(b) {
+  const forma = String(b.forma_pagamento || '').trim();
+  return {
+    forma_pagamento: FORMAS_PAGAMENTO.includes(forma) ? forma : null,
+    dados_pagamento: String(b.dados_pagamento || '').replace(/\r/g, '').trim().slice(0, 600) || null,
+  };
+}
+// Mesma conta = mesmo nome (sem "(1/3)") e mesma categoria
+const chaveNomeConta = (d) => String(d.descricao).replace(/ \(\d+\/\d+\)$/, '').replace(/\s+/g, ' ').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '|' + String(d.categoria || '').toLowerCase();
+
 async function importarContasAPagar(registros, pagasAte) {
   const resultado = { criadas: 0, atualizadas: 0, iguais: 0, pagas: 0, falhas: [] };
   for (const r of registros) {
@@ -479,6 +491,12 @@ async function importarContasAPagar(registros, pagasAte) {
       if (!existente) {
         await despesas.criarImportada(dados);
         resultado.criadas++; if (pagar) resultado.pagas++;
+        continue;
+      }
+      if (existente.editado_manual === 'sim') {
+        // conta editada na tela: nao sobrescreve nome/valor/vencimento; so acrescenta pagamento
+        if (pagar && !existente.pago_em) { await despesas.marcarPaga(existente.id, r.vencimento); resultado.atualizadas++; resultado.pagas++; }
+        else resultado.iguais++;
         continue;
       }
       const mudou = Math.abs(Number(existente.valor) - r.valor) > 0.005
@@ -1086,7 +1104,7 @@ async function handler(req, res) {
         const a = ano + Math.floor(total / 12), m = (total % 12) + 1;
         const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
         const d = `${a}-${String(m).padStart(2, '0')}-${String(Math.min(dia, ultimo)).padStart(2, '0')}`;
-        await despesas.criar({ descricao: repetir > 1 ? `${descricao} (${i + 1}/${repetir})` : descricao, categoria, valor, vencimento: d });
+        await despesas.criar({ descricao: repetir > 1 ? `${descricao} (${i + 1}/${repetir})` : descricao, categoria, valor, vencimento: d, ...lerPagamento(b) });
       }
       return redirect(res, '/financeiro/contas?ok=1');
     }
@@ -1101,6 +1119,35 @@ async function handler(req, res) {
       const hoje = agoraBrasilia().toISOString().slice(0, 10);
       const dataOk = /^\d{4}-\d{2}-\d{2}$/.test(String(b.pago_em || '')) ? b.pago_em : hoje;
       await cotacoes.atualizarProfitPago(c.id, b.pago === 'sim' ? dataOk : null);
+      return redirect(res, '/financeiro/contas?ok=1');
+    }
+    // Editar uma conta: nome, categoria, valor, vencimento, forma de pagamento e dados bancarios/Pix
+    let mPagto = path.match(/^\/financeiro\/contas\/(\d+)\/editar$/);
+    if (metodo === 'POST' && mPagto) {
+      const d = await despesas.obter(mPagto[1]);
+      if (!d) return html(res, views.paginaSimples('Não encontrada', 'Conta não encontrada. <a href="/financeiro/contas">Voltar</a>'), 404);
+      const b = await lerBody(req);
+      const descricao = String(b.descricao || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      const categoria = String(b.categoria || '').trim().slice(0, 80);
+      const valor = Math.round(Number(String(b.valor || '').replace(',', '.')) * 100) / 100;
+      const vencimento = String(b.vencimento || '');
+      if (!descricao || !Number.isFinite(valor) || valor <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(vencimento) || Number.isNaN(Date.parse(vencimento))) {
+        return html(res, views.paginaSimples('Erro', 'Informe nome, valor maior que zero e um vencimento válido. <a href="/financeiro/contas">Voltar</a>'), 400);
+      }
+      const { forma_pagamento, dados_pagamento } = lerPagamento(b);
+      const chaveAntes = chaveNomeConta(d); // grupo da conta ANTES de renomear
+      await despesas.atualizarConta(d.id, { descricao, categoria, valor, vencimento, forma_pagamento, dados_pagamento });
+      if (b.aplicar_todos === 'sim' || b.aplicar_nome === 'sim') {
+        const irmas = (await despesas.listar()).filter((x) => Number(x.id) !== Number(d.id) && chaveNomeConta(x) === chaveAntes);
+        const baseNova = descricao.replace(/ \(\d+\/\d+\)$/, '');
+        for (const x of irmas) {
+          if (b.aplicar_todos === 'sim') await despesas.atualizarPagamento(x.id, forma_pagamento, dados_pagamento);
+          if (b.aplicar_nome === 'sim') {
+            const sufixo = (String(x.descricao).match(/ \(\d+\/\d+\)$/) || [''])[0];
+            await despesas.atualizarNomeCategoria(x.id, baseNova + sufixo, categoria);
+          }
+        }
+      }
       return redirect(res, '/financeiro/contas?ok=1');
     }
     let mDesp = path.match(/^\/financeiro\/contas\/(\d+)\/(pagar|excluir)$/);
