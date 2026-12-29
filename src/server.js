@@ -15,6 +15,7 @@ import * as auth from './auth.js';
 import * as storage from './storage.js';
 import * as cnpjMod from './cnpj.js';
 import * as indicadoresMod from './indicadores.js';
+import { lerLinhasPlanilha, COLUNAS_LOTE } from './lote.js';
 import { analisarControleStractton, analisarContasAPagar, MAPEAMENTO_CLIENTES, normalizarTexto, baseIdentidadeHistorica } from './importacao.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -475,6 +476,60 @@ async function operacaoDuplicada(d, lead, parceiro, ignorarId = null) {
   return todas.some((c) => Number(c.id) !== Number(ignorarId) && c.lancamento_manual === 'sim' && diaIso(c.data_coleta) === d.data
     && Number(c.lead_id) === Number(lead.id) && Number(c.parceiro_vencedor) === Number(parceiro.id)
     && c.origem === d.origem && c.destino === d.destino && Number(c.valor_fechado ?? 0) === Number(d.valorFrete ?? 0));
+}
+
+
+// ---- Lote: varias operacoes coladas do Excel de uma vez (com previa antes de gravar) ----
+const previasLote = new Map();
+function limparPreviasLote() { const agora = Date.now(); for (const [k, v] of previasLote) if (agora - v.criadaEm > 30 * 60 * 1000) previasLote.delete(k); }
+const chaveOperacao = (d, cliente, parceiro) => [d.data, normalizarTexto(cliente), normalizarTexto(parceiro), normalizarTexto(d.origem), normalizarTexto(d.destino), Number(d.valorFrete ?? 0).toFixed(2)].join('|');
+// Calcula o que o sistema vai registrar (mesma regra do faturamento)
+function calcularOperacao(d) {
+  if (d.cancelada) return { bruto: 0, ir: 0, liquido: 0 };
+  const base = Math.max(0, d.valorFrete - d.profitStractton);
+  const bruto = base * d.percentual + d.profitStractton;
+  const ir = bruto * negocio.PERC_IR;
+  return { bruto, ir, liquido: bruto - ir - d.profitParceiro };
+}
+async function analisarLote(texto) {
+  const linhas = lerLinhasPlanilha(texto, negocio.COMERCIAIS);
+  const [ls, todas] = await Promise.all([leads.listar(), cotacoes.listar()]);
+  const nomeLead = new Map(ls.map((l) => [Number(l.id), l.empresa]));
+  const parcPorId = new Map((await parceiros.listar()).map((p) => [Number(p.id), p.nome]));
+  const existentes = new Map();
+  for (const c of todas.filter((x) => x.lancamento_manual === 'sim')) {
+    const k = chaveOperacao({ data: diaIso(c.data_coleta), origem: c.origem, destino: c.destino, valorFrete: c.valor_fechado }, nomeLead.get(Number(c.lead_id)) || '', parcPorId.get(Number(c.parceiro_vencedor)) || '');
+    existentes.set(k, (existentes.get(k) || 0) + 1);
+  }
+  const consumidos = new Map();
+  return linhas.map((l) => {
+    if (l.erro) return { ...l, estado: 'erro' };
+    const r = lerFormOperacao(l.campos);
+    if (r.erro) return { ...l, estado: 'erro', erro: r.erro };
+    const d = r.dados;
+    const k = chaveOperacao(d, d.cliente, d.parceiro);
+    const usados = consumidos.get(k) || 0;
+    const jaExiste = usados < (existentes.get(k) || 0);
+    consumidos.set(k, usados + 1);
+    return { ...l, dados: d, calc: calcularOperacao(d), estado: jaExiste ? 'duplicada' : 'ok' };
+  });
+}
+async function gravarLote(linhas) {
+  const leadsMap = new Map((await leads.listar()).map((l) => [normalizarTexto(l.empresa), l]));
+  const parcMap = new Map((await parceiros.listar()).map((p) => [normalizarTexto(p.nome), p]));
+  const res = { criadas: 0, falhas: [] };
+  for (const l of linhas) {
+    try {
+      const d = l.dados;
+      let lead = leadsMap.get(normalizarTexto(d.cliente));
+      if (!lead) { lead = await leads.criar({ empresa: d.cliente, comercial: d.comercial, etapa: 'ganho', origem: 'Outro', observacoes: 'Cliente criado automaticamente pelo lançamento de operação.' }); leadsMap.set(normalizarTexto(d.cliente), lead); }
+      let parc = parcMap.get(normalizarTexto(d.parceiro));
+      if (!parc) { parc = await parceiros.criar(d.parceiro, ''); parcMap.set(normalizarTexto(d.parceiro), parc); }
+      await cotacoes.criarLancamento({ ...d, lead_id: lead.id, parceiro_id: parc.id, token: token() });
+      res.criadas++;
+    } catch (e) { res.falhas.push({ n: l.n, erro: e.message }); }
+  }
+  return res;
 }
 
 function querJson(req) {
@@ -1742,6 +1797,31 @@ async function handler(req, res) {
     }
 
 
+
+    // ---- Lancar varias operacoes de uma vez (colar do Excel) ----
+    if (metodo === 'GET' && path === '/operacoes/lote') return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE }));
+    if (metodo === 'POST' && path === '/operacoes/lote/previsualizar') {
+      limparPreviasLote();
+      const b = await lerBody(req);
+      const texto = String(b.texto || '').slice(0, 400000);
+      if (!texto.trim()) return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, erro: 'Cole as linhas copiadas da planilha.' }), 400);
+      const linhas = await analisarLote(texto);
+      if (!linhas.length) return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, texto, erro: 'Não encontrei linhas para ler. Copie as células na planilha (Ctrl+C) e cole aqui.' }), 400);
+      const id = token();
+      previasLote.set(id, { usuarioId: sessao.usuarioId, criadaEm: Date.now(), linhas });
+      return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, texto, previa: { id, linhas } }));
+    }
+    if (metodo === 'POST' && path === '/operacoes/lote/confirmar') {
+      const b = await lerBody(req);
+      const guardada = previasLote.get(String(b.previa || ''));
+      if (!guardada || guardada.usuarioId !== sessao.usuarioId) return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, erro: 'A conferência expirou. Cole as linhas de novo.' }), 410);
+      previasLote.delete(String(b.previa));
+      const aGravar = guardada.linhas.filter((l) => l.estado === 'ok');
+      const resultado = await gravarLote(aGravar);
+      resultado.puladas = guardada.linhas.length - aGravar.length;
+      console.log(`[LOTE] ${sessao.email} lançou ${resultado.criadas} operações (${resultado.puladas} puladas, ${resultado.falhas.length} falhas).`);
+      return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, resultado }));
+    }
     // ---- Lancar operacao direto no sistema (sem planilha) ----
     if (metodo === 'GET' && path === '/operacoes/nova') {
       const q = Object.fromEntries(url.searchParams.entries());
