@@ -271,6 +271,58 @@ function layout(title, body, externo = false) {
     tbody tr:hover td { background:#fffbf0; }
     td a { font-weight:600; }
 
+    /* ---------- Contas a pagar: visão por mês ---------- */
+    .mx-topo { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+    .mx-visao { display:inline-flex; padding:4px; gap:2px; background:var(--linha-2); border-radius:11px; }
+    .mx-visao a { padding:7px 16px; border-radius:8px; font-size:13px; font-weight:650; color:var(--cinza); text-decoration:none; }
+    .mx-visao a.ativa { color:#14110a; background:linear-gradient(180deg,#f3dc93,#cfa94c); box-shadow:0 4px 10px -6px rgba(143,111,31,.8); }
+    .mx-resumo { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:14px; }
+    .mx-chip { display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:12px; padding:12px 16px; border:1px solid; border-radius:13px; }
+    .mx-chip b { grid-row:1 / 3; display:flex; align-items:center; justify-content:center; width:38px; height:38px; font-size:17px; border-radius:11px; background:#fff; }
+    .mx-chip span { font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; }
+    .mx-chip i { font-style:normal; font-size:16px; font-weight:750; letter-spacing:-.02em; }
+    .mx-chip.paga, .mx-cell.paga, .mx-leg.paga { color:#067647; background:#ecfdf3; border-color:#abefc6; }
+    .mx-chip.aberta, .mx-cell.aberta, .mx-leg.aberta { color:#93370d; background:#fffaeb; border-color:#fedf89; }
+    .mx-chip.vencida, .mx-cell.vencida, .mx-leg.vencida { color:#b42318; background:#fef3f2; border-color:#fecdca; }
+    .mx-dica { margin:0 0 10px; padding:11px 14px; font-size:13.5px; color:var(--texto-2); background:#fffdf6; border:1px solid #efe6cc; border-radius:11px; }
+    .mx-legenda { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; margin-bottom:14px; font-size:12.5px; color:var(--cinza); }
+    .mx-leg { display:inline-block; width:12px; height:12px; margin-right:-8px; border:1px solid; border-radius:4px; }
+    table.mx { width:max-content; min-width:100%; }
+    table.mx th, table.mx td { padding:8px 6px; vertical-align:middle; }
+    .mx .mx-nome { position:sticky; left:0; z-index:2; min-width:190px; max-width:230px; text-align:left; background:#fff; border-right:1px solid var(--linha); box-shadow:6px 0 10px -10px rgba(16,24,40,.3); }
+    thead .mx-nome, tfoot .mx-nome { background:#f8f9fb; }
+    .mx-nome strong { display:block; font-size:14px; letter-spacing:-.01em; text-transform:none; color:var(--texto); }
+    .mx-nome span { display:block; margin-top:1px; font-size:11.5px; font-weight:500; letter-spacing:0; text-transform:none; color:var(--cinza); }
+    .mx-mes { min-width:112px; text-align:center; }
+    .mx-mes em { display:block; margin-top:2px; font-size:9.5px; font-style:normal; letter-spacing:.06em; color:var(--ouro-escuro); }
+    .mx-td { text-align:center; }
+    .mx-hoje { background:#fffdf3; }
+    .mx-cell { width:100%; min-width:100px; min-height:0; display:flex; flex-direction:column; align-items:center; gap:1px; margin:2px 0; padding:7px 6px; font-weight:500;
+      border:1px solid; border-radius:11px; box-shadow:none; white-space:normal; }
+    .mx-cell:hover { transform:translateY(-1px); box-shadow:0 8px 16px -10px rgba(16,24,40,.45); filter:brightness(.98); }
+    .mx-cell.paga:hover { color:#067647; background:#e3fbed; border-color:#86e0ad; }
+    .mx-cell.aberta:hover { color:#93370d; background:#fff4d6; border-color:#fec84b; }
+    .mx-cell.vencida:hover { color:#b42318; background:#fee4e2; border-color:#fda29b; }
+    .mx-v { font-size:14.5px; font-weight:750; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+    .mx-s { font-size:11px; font-weight:600; opacity:.9; }
+    .mx-vazio { color:#c3c9d3; }
+    td.mx-total { min-width:104px; text-align:right; font-weight:750; font-variant-numeric:tabular-nums; background:#f8f9fb; }
+    th.mx-total { text-align:right; }
+    table.mx tfoot td, table.mx tfoot th { font-weight:700; background:#f8f9fb; border-top:1px solid var(--linha); text-align:center; }
+    table.mx tfoot .mx-nome { text-align:left; font-size:12px; letter-spacing:.06em; text-transform:uppercase; }
+    table.mx tfoot td.mx-total { text-align:right; }
+    table.mx tfoot .mx-falta, table.mx tfoot td.mx-falta { color:#b42318; }
+    .dlg { width:min(440px,calc(100vw - 32px)); padding:0; border:0; border-radius:18px; box-shadow:0 30px 80px -20px rgba(7,9,13,.55); }
+    .dlg::backdrop { background:rgba(7,9,13,.55); backdrop-filter:blur(2px); }
+    .dlg-corpo { position:relative; padding:26px 26px 22px; }
+    .dlg-x { position:absolute; right:12px; top:12px; width:34px !important; min-height:0; height:34px; padding:0; font-size:22px; line-height:1; color:var(--cinza); background:transparent; border:0; box-shadow:none; }
+    .dlg-x:hover { color:var(--texto); background:var(--linha-2); transform:none; box-shadow:none; }
+    .dlg h3 { margin:2px 0 6px; font-size:19px; letter-spacing:-.02em; }
+    .dlg-valor { font-size:30px; font-weight:800; letter-spacing:-.04em; color:var(--texto); }
+    .dlg-info { margin:6px 0 16px; font-size:14px; color:var(--cinza); }
+    .dlg form { margin:0 0 10px; }
+    .dlg form button { width:100%; }
+    .dlg #dlg-campo-data { margin-bottom:10px; }
     /* ---------- Indicadores (KPI) ---------- */
     .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:16px; margin-bottom:4px; }
     .kpi { --acc:var(--ouro); position:relative; overflow:hidden; min-height:112px; padding:20px 20px 18px; background:#fff;
@@ -1158,7 +1210,7 @@ export function paginaFinanceiro(fin, msg) {
 
 // ---------------- CONTAS A PAGAR (despesas da empresa - so ADM) ----------------
 const CATEGORIAS_DESPESA = ['Alvará / Taxas', 'Internet / Telefone', 'Aluguel', 'Salários / Encargos', 'Impostos', 'Contador', 'Sistemas / Software', 'Marketing', 'Outros'];
-export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, profits = [], profitTotais = { aPagar: 0, pago: 0 } }) {
+export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes', hoje, msg, profits = [], profitTotais = { aPagar: 0, pago: 0 } }) {
   // Uma linha de conta (parcela ou conta unica). gk = chave do grupo (parcelas ficam escondidas ate expandir).
   const linhaConta = (d, gk) => {
     const paga = Boolean(d.pagoDia);
@@ -1248,6 +1300,100 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, pro
   const opt = (v, t) => `<option value="${v}" ${situacao === v ? 'selected' : ''}>${t}</option>`;
   const cats = CATEGORIAS_DESPESA.map((c) => `<option value="${esc(c)}">`).join('');
 
+  // ===== Visao "Por mes": cada conta numa linha e os meses em colunas (como a planilha) =====
+  const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const ymRotulo = (ym) => `${MES_CURTO[Number(ym.slice(5, 7)) - 1]}/${ym.slice(2, 4)}`;
+  const statusDe = (d) => (d.pagoDia ? 'paga' : d.venc < hoje ? 'vencida' : 'aberta');
+  const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const mesesCols = [...new Set(lista.map((d) => d.venc.slice(0, 7)))].sort();
+  const mesAtual = hoje.slice(0, 7);
+  const celula = (d) => {
+    const st = statusDe(d);
+    const nota = st === 'paga' ? `✓ paga ${ddmm(d.pagoDia)}` : st === 'vencida' ? `! venceu ${ddmm(d.venc)}` : `vence ${ddmm(d.venc)}`;
+    return `<button type="button" class="mx-cell ${st}" onclick="abrirConta(this)" data-id="${Number(d.id)}" data-nome="${esc(d.descricao)}" data-cat="${esc(d.categoria || 'Sem categoria')}" data-valor="${esc(fmtMoeda(d.valor))}" data-st="${st}" data-venc="${esc(fmtDataSimples(d.venc))}" data-pago="${d.pagoDia ? esc(fmtDataSimples(d.pagoDia)) : ''}" data-pagoiso="${esc(d.pagoDia || '')}">
+      <span class="mx-v">${fmtMoeda(d.valor)}</span><span class="mx-s">${nota}</span></button>`;
+  };
+  const linhasMx = [...grupos.values()].sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR', { sensitivity: 'base' })).map((g) => {
+    const total = g.itens.reduce((a, d) => a + Number(d.valor), 0);
+    const cels = mesesCols.map((ym) => {
+      const its = g.itens.filter((d) => d.venc.slice(0, 7) === ym);
+      return `<td class="mx-td${ym === mesAtual ? ' mx-hoje' : ''}">${its.length ? its.map(celula).join('') : '<span class="mx-vazio">—</span>'}</td>`;
+    }).join('');
+    return `<tr><th scope="row" class="mx-nome"><strong>${esc(g.nome)}</strong><span>${esc(g.categoria || 'Sem categoria')}</span></th>${cels}<td class="mx-total">${fmtMoeda(total)}</td></tr>`;
+  }).join('');
+  const somaMes = (ym, filtro) => lista.filter((d) => d.venc.slice(0, 7) === ym && filtro(d)).reduce((a, d) => a + Number(d.valor), 0);
+  const cabMx = mesesCols.map((ym) => `<th class="mx-mes${ym === mesAtual ? ' mx-hoje' : ''}">${ymRotulo(ym)}${ym === mesAtual ? '<em>mês atual</em>' : ''}</th>`).join('');
+  const rodTotal = mesesCols.map((ym) => `<td class="${ym === mesAtual ? 'mx-hoje' : ''}">${fmtMoeda(somaMes(ym, () => true))}</td>`).join('');
+  const rodFalta = mesesCols.map((ym) => { const v = somaMes(ym, (d) => !d.pagoDia); return `<td class="${ym === mesAtual ? 'mx-hoje' : ''}${v > 0 ? ' mx-falta' : ''}">${v > 0 ? fmtMoeda(v) : '<span class="mx-vazio">—</span>'}</td>`; }).join('');
+  const contar = (st) => lista.filter((d) => statusDe(d) === st);
+  const soma = (arr) => arr.reduce((a, d) => a + Number(d.valor), 0);
+  const [cPagas, cVenc, cAbertas] = [contar('paga'), contar('vencida'), contar('aberta')];
+  const qs = (extra) => '?' + new URLSearchParams({ ...(situacao !== 'todas' ? { situacao } : {}), ...(mes ? { mes } : {}), ...extra }).toString();
+  const matriz = lista.length ? `
+      <div class="mx-resumo">
+        <div class="mx-chip vencida"><b>${cVenc.length}</b><span>Vencidas</span><i>${fmtMoeda(soma(cVenc))}</i></div>
+        <div class="mx-chip aberta"><b>${cAbertas.length}</b><span>A pagar</span><i>${fmtMoeda(soma(cAbertas))}</i></div>
+        <div class="mx-chip paga"><b>${cPagas.length}</b><span>Pagas</span><i>${fmtMoeda(soma(cPagas))}</i></div>
+      </div>
+      <p class="mx-dica"><strong>Como usar:</strong> cada linha é uma conta e cada coluna é um mês. <strong>Clique em um valor</strong> para marcar como paga, desfazer o pagamento ou excluir.</p>
+      <div class="mx-legenda"><span class="mx-leg paga"></span> Paga <span class="mx-leg aberta"></span> A pagar (ainda no prazo) <span class="mx-leg vencida"></span> Vencida (passou do prazo e não foi paga)</div>
+      <div class="tabela-wrap"><table class="mx">
+        <thead><tr><th class="mx-nome">Conta</th>${cabMx}<th class="mx-total">Total</th></tr></thead>
+        <tbody>${linhasMx}</tbody>
+        <tfoot>
+          <tr><th class="mx-nome">Total do mês</th>${rodTotal}<td class="mx-total">${fmtMoeda(soma(lista))}</td></tr>
+          <tr><th class="mx-nome">Falta pagar</th>${rodFalta}<td class="mx-total mx-falta">${fmtMoeda(soma(cVenc) + soma(cAbertas))}</td></tr>
+        </tfoot>
+      </table></div>` : '<p class="muted">Nenhuma conta encontrada para este filtro.</p>';
+  const dialogoConta = `
+    <dialog id="dlg-conta" class="dlg" aria-labelledby="dlg-nome">
+      <div class="dlg-corpo">
+        <button type="button" class="dlg-x" onclick="fecharConta()" aria-label="Fechar">×</button>
+        <div class="muted" id="dlg-cat"></div>
+        <h3 id="dlg-nome"></h3>
+        <div class="dlg-valor" id="dlg-valor"></div>
+        <p class="dlg-info" id="dlg-info"></p>
+        <form id="dlg-pagar" method="post">
+          <input type="hidden" name="pago" id="dlg-pago">
+          <div id="dlg-campo-data"><label>Data do pagamento</label><input type="date" name="pago_em" id="dlg-data"></div>
+          <button type="submit" id="dlg-btn" class="btn-ouro"></button>
+        </form>
+        <form id="dlg-excluir" method="post" onsubmit="return confirm('Excluir esta conta? Isso não pode ser desfeito.')">
+          <button type="submit" class="btn-sec btn-sm" style="color:#b42318 !important">Excluir conta</button>
+        </form>
+      </div>
+    </dialog>
+    <script>
+      (function () {
+        // abre a tabela já mostrando o mês atual (útil quando há muitos meses)
+        var atual = document.querySelector('table.mx .mx-mes.mx-hoje');
+        var wrap = document.querySelector('.tabela-wrap');
+        if (atual && wrap && wrap.scrollWidth > wrap.clientWidth) wrap.scrollLeft = Math.max(0, atual.offsetLeft - wrap.clientWidth + atual.offsetWidth + 140);
+        var dlg = document.getElementById('dlg-conta');
+        var hoje = '${esc(hoje)}';
+        window.abrirConta = function (b) {
+          var d = b.dataset, paga = d.st === 'paga';
+          document.getElementById('dlg-cat').textContent = d.cat;
+          document.getElementById('dlg-nome').textContent = d.nome;
+          document.getElementById('dlg-valor').textContent = d.valor;
+          document.getElementById('dlg-info').textContent = paga ? 'Paga em ' + d.pago + ' · vencimento ' + d.venc
+            : (d.st === 'vencida' ? 'Venceu em ' + d.venc + ' e ainda não foi paga.' : 'Vence em ' + d.venc + '.');
+          var f = document.getElementById('dlg-pagar');
+          f.action = '/financeiro/contas/' + d.id + '/pagar';
+          document.getElementById('dlg-pago').value = paga ? 'nao' : 'sim';
+          document.getElementById('dlg-campo-data').style.display = paga ? 'none' : 'block';
+          document.getElementById('dlg-data').value = hoje;
+          var btn = document.getElementById('dlg-btn');
+          btn.textContent = paga ? 'Desfazer pagamento' : 'Marcar como paga';
+          btn.className = paga ? 'btn-sec' : 'btn-ouro';
+          document.getElementById('dlg-excluir').action = '/financeiro/contas/' + d.id + '/excluir';
+          if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+        };
+        window.fecharConta = function () { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); };
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) window.fecharConta(); });
+      })();
+    </script>`;
+
   return layout('Contas a pagar', `
     <h1>💳 Financeiro</h1>
     ${abasFinanceiro('pagar')}
@@ -1277,21 +1423,27 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, hoje, msg, pro
     </div>
     <br>
     <div class="card">
-      <h2>Contas lançadas</h2>
-      <form method="get" action="/financeiro/contas" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 12px">
+      <div class="mx-topo">
+        <h2 style="margin:0">Contas lançadas</h2>
+        <div class="mx-visao"><a class="${visao === 'mes' ? 'ativa' : ''}" href="/financeiro/contas${qs({ visao: 'mes' })}">Por mês</a><a class="${visao === 'lista' ? 'ativa' : ''}" href="/financeiro/contas${qs({ visao: 'lista' })}">Lista</a></div>
+      </div>
+      <form method="get" action="/financeiro/contas" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 14px">
+        <input type="hidden" name="visao" value="${visao}">
         <div><label style="margin:0 0 2px">Situação</label><select name="situacao" style="padding:6px">${opt('todas', 'Todas')}${opt('aberto', 'Em aberto')}${opt('pago', 'Pagas')}</select></div>
         <div><label style="margin:0 0 2px">Mês de vencimento</label><input type="month" name="mes" value="${esc(mes)}" style="padding:6px"></div>
         <button type="submit" style="padding:7px 14px;font-size:13px">Filtrar</button>
-        <a class="btn btn-sec" href="/financeiro/contas">Limpar</a>
+        <a class="btn btn-sec" href="/financeiro/contas?visao=${visao}">Limpar</a>
       </form>
-      ${temGrupos ? `<p style="margin:0 0 10px"><button type="button" onclick="todosGrupos(true)" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1">▼ Expandir todas as contas</button>
-        <button type="button" onclick="todosGrupos(false)" style="padding:6px 12px;font-size:13px;background:#fff;color:#111317;border:1px solid #cbd5e1">▶ Recolher todas as contas</button></p>` : ''}
+      ${visao === 'mes' ? matriz : `
+      ${temGrupos ? `<p style="margin:0 0 10px"><button type="button" onclick="todosGrupos(true)" class="btn-sec btn-sm">▼ Expandir todas as contas</button>
+        <button type="button" onclick="todosGrupos(false)" class="btn-sec btn-sm">▶ Recolher todas as contas</button></p>` : ''}
       <div class="tabela-wrap"><table>
         <thead><tr><th>Vencimento</th><th>Conta</th><th>Valor</th><th>Situação</th><th>Ações</th></tr></thead>
         <tbody>${linhas}
         <tr><td colspan="2"><strong>Total listado</strong></td><td><strong>${fmtMoeda(totalLista)}</strong></td><td colspan="2"></td></tr></tbody>
-      </table></div>
+      </table></div>`}
     </div>
+    ${visao === 'mes' ? dialogoConta : ''}
     <br>
     <div class="card">
       <h2>🤝 Profit dos parceiros (cotações fechadas)</h2>
