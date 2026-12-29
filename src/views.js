@@ -475,6 +475,9 @@ function layout(title, body, externo = false) {
     .topbar-copy .crumb { color:var(--cinza); font-weight:550; }
     .topbar-copy .sep { color:#c3c9d3; }
     .topbar-copy strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--texto); font-weight:650; }
+    .voltar { min-height:36px; padding:7px 14px 7px 10px; gap:6px; font-size:13px; font-weight:650; color:var(--texto); background:#fff; border:1px solid #d6dbe4; box-shadow:var(--sombra-1); }
+    .voltar .ic { width:16px; height:16px; }
+    .voltar:hover { color:var(--texto); background:#fffdf6; border-color:var(--ouro); box-shadow:0 0 0 3px rgba(201,165,74,.12); transform:none; }
     .topbar-acoes { margin-left:auto; display:flex; align-items:center; gap:10px; }
     .topbar-data { display:inline-flex; align-items:center; gap:7px; padding:7px 12px; font-size:12.5px; font-weight:600; color:var(--texto-2);
       background:#fff; border:1px solid var(--linha); border-radius:999px; white-space:nowrap; }
@@ -532,6 +535,8 @@ function layout(title, body, externo = false) {
       .topbar .topbar-logo { display:block; }
       .topbar .topbar-logo img { height:36px !important; border-radius:9px !important; }
       .topbar-copy .crumb, .topbar-copy .sep, .topbar-data { display:none; }
+      .voltar { width:auto; min-height:42px; padding:0 12px; color:#f4e3ab; background:rgba(255,255,255,.08); border-color:rgba(241,217,140,.28); box-shadow:none; }
+      .voltar .txt { display:none; }
       .topbar-copy strong { color:#f4e3ab; font-size:14.5px; }
       .topbar-acoes .btn { min-height:36px; padding:7px 12px; font-size:13px; }
       .container { padding:22px 18px 34px; }
@@ -557,7 +562,7 @@ function layout(title, body, externo = false) {
       .kpi { min-height:100px; padding:17px 15px 15px; }
       .kpi .n { font-size:22px; }
       button, .btn { width:100%; min-height:44px; }
-      .btn-sm, .senha-wrap .olho, .sidebar-toggle, .topbar .menu-btn, .topbar-acoes .btn { width:auto; }
+      .btn-sm, .senha-wrap .olho, .sidebar-toggle, .topbar .menu-btn, .topbar-acoes .btn, .voltar { width:auto; }
       .topbar-acoes .btn .txt { display:none; }
       .fin-abas { flex-wrap:nowrap; overflow-x:auto; }
       .fin-abas .abas { flex-wrap:nowrap; }
@@ -575,7 +580,7 @@ function layout(title, body, externo = false) {
     @media (prefers-reduced-motion:reduce) { *, *::before, *::after { scroll-behavior:auto !important; transition:none !important; } }
   </style>
 </head>
-<body class="${externo === 'auth' ? 'externo auth-page' : externo ? 'externo' : 'interno'}">
+<body class="${externo === 'auth' ? 'externo auth-page' : externo ? 'externo' : 'interno'}" data-inicio="${modulo === 'leads' ? '/leads/painel' : '/'}">
   ${externo === 'auth' ? limparTitulos(body) : externo ? `
   <header>
     <div class="marca">${logoSvg()}<strong>STRACTTON</strong></div>
@@ -600,6 +605,7 @@ function layout(title, body, externo = false) {
       <header class="topbar">
         <button type="button" class="menu-btn" onclick="toggleMenu()" aria-label="Abrir menu">${ic('menu')}</button>
         <div class="topbar-logo">${logoSvg()}</div>
+        ${(caminho === '/' || caminho === '/leads/painel') ? '' : `<button type="button" class="voltar" onclick="voltarPagina()" aria-label="Voltar para a página anterior" title="Voltar para a página anterior">${ic('esquerda')}<span class="txt">Voltar</span></button>`}
         <div class="topbar-copy"><span class="crumb">${nomeModulo}</span><span class="sep">/</span><strong>${esc(title)}</strong></div>
         <div class="topbar-acoes"><span class="topbar-data">${ic('calendario')}${esc(dataHoje)}</span>${atalho}</div>
       </header>
@@ -648,6 +654,13 @@ function layout(title, body, externo = false) {
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('/sw.js').catch(function () {});
       });
+    }
+    // volta para a pagina anterior do sistema; se a pessoa chegou direto (sem historico), vai para o inicio do modulo
+    function voltarPagina() {
+      var daqui = false;
+      try { daqui = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+      if (daqui && history.length > 1) history.back();
+      else location.href = document.body.getAttribute('data-inicio') || '/';
     }
     // abre/fecha o menu lateral no celular
     function toggleMenu() {
