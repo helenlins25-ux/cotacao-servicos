@@ -352,6 +352,7 @@ function layout(title, body, externo = false) {
     .filtros { display:grid; grid-template-columns:minmax(220px,2fr) repeat(3,minmax(150px,1fr)) auto; gap:12px; align-items:end; margin:0 0 16px; padding:14px 16px; background:#f8f9fb; border:1px solid var(--linha); border-radius:13px; }
     .filtros label { margin:0 0 5px; }
     .filtro-acoes { display:flex; gap:8px; }
+    .kpi-nota { margin-top:8px; font-size:12px; line-height:1.4; opacity:.8; text-transform:none; letter-spacing:0; }
     .aviso-filtro { margin:0 0 12px; padding:9px 14px; background:#fffbeb; border:1px solid #f1d98a; border-radius:10px; font-size:14px; color:#6b5200; }
     .filtros-6 { grid-template-columns:minmax(220px,2fr) repeat(5,minmax(130px,1fr)) auto; }
     @media (max-width:1700px) { .filtros-6 { grid-template-columns:repeat(3,1fr); } .filtros-6 .filtro-busca, .filtros-6 .filtro-acoes { grid-column:1 / -1; } }
@@ -1384,7 +1385,7 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
     ${msg ? `<div class="ok">${msg}</div><br>` : ''}
     ${temFiltro ? '<p class="aviso-filtro">🔎 Os valores abaixo mostram <strong>só o que está filtrado</strong>. <a href="/financeiro">Ver o geral</a></p>' : ''}
     <div class="kpis">
-      <div class="kpi roxo"><div class="n">${fmtMoeda(totais.bruto)}</div><div class="l">Faturamento bruto</div></div>
+      <div class="kpi roxo"><div class="n">${fmtMoeda(totais.bruto)}</div><div class="l">Faturamento bruto</div><div class="kpi-nota">Ganho de 2% sobre (frete − Profit Stractton − Profit do parceiro) + Profit Stractton + Profit do parceiro</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.ir)}</div><div class="l">Imposto de renda (10% de ganho + Profit Stractton)</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.profitParceiro)}</div><div class="l">Profit do parceiro (repasse)</div></div>
       <div class="kpi verd"><div class="n">${fmtMoeda(totais.liquidoAposIR)}</div><div class="l">Líquido (bruto − IR − Profit do parceiro)</div></div>
