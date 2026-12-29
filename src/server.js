@@ -1321,6 +1321,16 @@ async function handler(req, res) {
     }
 
     // ---- Lista de cotacoes ----
+    // Preferencias de cada usuario (so afetam quem as salvou)
+    const COLUNAS_VALIDAS = { cotacoes: ['cliente', 'trajeto', 'comercial', 'respostas', 'prazo', 'status', 'veiculo', 'faturamento', 'pendencias'] };
+    if (metodo === 'POST' && path === '/preferencias/colunas' && sessao) {
+      const b = await lerBody(req);
+      const validas = COLUNAS_VALIDAS[b.tabela];
+      if (!validas) return html(res, 'Tabela inválida.', 400);
+      const ocultas = [...new Set(String(b.ocultas || '').split(',').map((x) => x.trim()).filter((x) => validas.includes(x)))];
+      await usuarios.salvarPreferencia(sessao.usuarioId, `colunas_${b.tabela}`, ocultas);
+      res.writeHead(204); return res.end();
+    }
     if (metodo === 'GET' && path === '/cotacoes') {
       const [processadas, todosLeads] = await Promise.all([negocio.carregarCotacoesProcessadas(), leads.listar()]);
       await notificarFechamentosPendentes(req);
@@ -1344,7 +1354,7 @@ async function handler(req, res) {
         filtradas = filtradas.filter((c) => [c.id, c.cliente, c.origem, c.destino, c.produto, c.comercial].some((v) => norm(v).includes(termo)));
       }
       const clientes = [...new Set(todas.map((c) => c.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-      return html(res, views.paginaListaCotacoes(filtradas, filtros, { clientes, comerciais: negocio.COMERCIAIS, total: todas.length, haAvulsas: todas.some((c) => !c.cliente) }));
+      return html(res, views.paginaListaCotacoes(filtradas, filtros, { clientes, comerciais: negocio.COMERCIAIS, total: todas.length, haAvulsas: todas.some((c) => !c.cliente), colunasOcultas: (await usuarios.preferencias(sessao.usuarioId)).colunas_cotacoes || [] }));
     }
 
     // ---- Parceiros ----

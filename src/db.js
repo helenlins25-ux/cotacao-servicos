@@ -162,6 +162,7 @@ export async function inicializarBanco() {
     await query(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS ${col} TEXT`);
   }
   // Vinculo Lead -> Cotacao (opcional). Se o lead for excluido, a cotacao e mantida (lead_id vira nulo).
+  await query(`ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS preferencias TEXT`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS lead_id INTEGER REFERENCES leads(id) ON DELETE SET NULL`);
   // Solicitacoes de cotacao feitas pelo proprio cliente no link publico (/solicitar)
   await query(`
@@ -336,6 +337,15 @@ export const usuarios = {
   porEmail: async (email) => (await query('SELECT * FROM usuarios WHERE email = $1', [String(email).toLowerCase().trim()])).rows[0],
   porId: async (id) => (await query('SELECT id, nome, email, perfil, criado_em FROM usuarios WHERE id = $1', [Number(id)])).rows[0],
   contar: async () => Number((await query('SELECT COUNT(*)::int AS n FROM usuarios')).rows[0].n),
+  preferencias: async (id) => {
+    const r = (await query('SELECT preferencias FROM usuarios WHERE id = $1', [Number(id)])).rows[0];
+    try { return JSON.parse(r?.preferencias || '{}') || {}; } catch { return {}; }
+  },
+  salvarPreferencia: async (id, chave, valor) => {
+    const atual = await usuarios.preferencias(id);
+    atual[chave] = valor;
+    await query('UPDATE usuarios SET preferencias = $1 WHERE id = $2', [JSON.stringify(atual), Number(id)]);
+  },
   criar: async (nome, email, senha_hash, perfil) =>
     (await query(
       'INSERT INTO usuarios (nome, email, senha_hash, perfil) VALUES ($1,$2,$3,$4) RETURNING id, nome, email, perfil',
