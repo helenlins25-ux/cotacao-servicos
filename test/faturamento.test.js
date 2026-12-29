@@ -64,3 +64,21 @@ test('operação lançada no sistema: % sobre (frete − Profit Stractton) + Pro
   // histórico importado da planilha continua sem descontar de novo
   assert.equal(baseFreteDe({ ...c, lancamento_manual: null }), 4100);
 });
+
+import { profitParceiroNoLiquidoDe, faturamentoLiquidoDe } from '../src/negocio.js';
+
+test('exemplo da Helen: frete 4.100, Profit Stractton 300, Profit do parceiro 300 -> base 3.500, ganho 70, bruto 370', () => {
+  const c = { fechado_em: '2026-03-05T12:00:00.000Z', valor_fechado: 4100, comissao_variavel: 300, bonificacao: 300, registro_historico: 'sim', lancamento_manual: 'sim', percentual_faturamento: 0.02 };
+  assert.equal(baseFreteDe(c), 3500);
+  assert.equal(faturamentoDe(c), 370);
+  assert.equal(profitParceiroNoLiquidoDe(c), 0);
+  assert.equal(faturamentoLiquidoDe(c), 370);
+});
+
+test('cotação normal usa a mesma base; importado da planilha mantém a conta antiga', () => {
+  const normal = { fechado_em: '2026-03-05T12:00:00.000Z', valor_fechado: 4100, comissao_variavel: 300, bonificacao: 300 };
+  assert.equal(baseFreteDe(normal), 3500);
+  const antigo = { ...normal, registro_historico: 'sim' };
+  assert.equal(baseFreteDe(antigo), 4100);
+  assert.equal(profitParceiroNoLiquidoDe(antigo), 300);
+});
