@@ -160,10 +160,33 @@ export async function cotacoesDoLead(leadId) {
   return resultado;
 }
 
+// ---- Vencimento do contas a receber ----
+// Padrao: dia 10 do mes SEGUINTE ao fechamento (historico: ao mes da operacao). Pode ser trocado por cotacao.
+export const DIA_VENCIMENTO_RECEBER = 10;
+const diaDe = (v) => (!v ? '' : (v instanceof Date ? v.toISOString() : String(v)).slice(0, 10));
+export function vencimentoPadraoReceber(cotacao, tz = -3) {
+  let base;
+  if (cotacao.registro_historico === 'sim') base = diaDe(cotacao.data_coleta) || diaDe(cotacao.fechado_em);
+  else if (cotacao.fechado_em) {
+    const d = new Date(cotacao.fechado_em instanceof Date ? cotacao.fechado_em : String(cotacao.fechado_em).includes('T') ? cotacao.fechado_em : String(cotacao.fechado_em).replace(' ', 'T') + 'Z');
+    base = Number.isNaN(d.getTime()) ? '' : new Date(d.getTime() + tz * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  const m = String(base || '').match(/^(\d{4})-(\d{2})/);
+  if (!m) return '';
+  let ano = Number(m[1]), mes = Number(m[2]) + 1;
+  if (mes > 12) { mes = 1; ano += 1; }
+  return `${ano}-${String(mes).padStart(2, '0')}-${String(DIA_VENCIMENTO_RECEBER).padStart(2, '0')}`;
+}
+export function vencimentoReceberDe(cotacao, tz = -3) {
+  return diaDe(cotacao.vencimento_receber) || vencimentoPadraoReceber(cotacao, tz);
+}
+
 // Controle financeiro: cotacoes FECHADAS com situacao de recebimento e de bonificacao.
 //  - A receber / recebido: sobre o faturamento total (2% + comissao)
 //  - A pagar / pago: sobre a bonificacao ao parceiro (so quando > 0)
-export async function calcularFinanceiro() {
+export async function calcularFinanceiro(tz = -3) {
+  const hoje = new Date(Date.now() + tz * 3600 * 1000).toISOString().slice(0, 10);
+  const mesAtual = hoje.slice(0, 7);
   const lista = (await carregarCotacoesProcessadas()).filter((c) => c.status === 'fechada');
   const todosParceiros = await parceiros.listar();
   const todosLeads = await leads.listar();
@@ -171,7 +194,7 @@ export async function calcularFinanceiro() {
   // Cliente = empresa do lead de origem da cotacao (sem lead = avulsa)
   const nomeCliente = (id) => (id ? todosLeads.find((l) => l.id === id)?.empresa : null) || SEM_CLIENTE;
 
-  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, liquidoAposIR: 0 };
+  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, liquidoAposIR: 0, atrasado: 0, venceNoMes: 0 };
   const itens = lista.map((c) => {
     const bonificacao = Number(c.bonificacao || 0);
     const recebido = Boolean(c.recebido_em);
@@ -180,12 +203,18 @@ export async function calcularFinanceiro() {
     const bruto = c.faturamento;
     const ir = bruto * PERC_IR;
     const liquidoAposIR = bruto - ir - bonificacao;
-    if (recebido) t.recebido += bruto; else t.aReceber += bruto;
+    const vencimento = vencimentoReceberDe(c, tz);
+    const atrasado = !recebido && Boolean(vencimento) && vencimento < hoje;
+    if (recebido) t.recebido += bruto; else {
+      t.aReceber += bruto;
+      if (atrasado) t.atrasado += bruto;
+      if (vencimento && vencimento.slice(0, 7) === mesAtual) t.venceNoMes += bruto;
+    }
     if (temBonif) { if (bonifPaga) t.pago += bonificacao; else t.aPagar += bonificacao; }
     t.bruto += bruto; t.ir += ir; t.liquidoAposIR += liquidoAposIR;
     return {
       ...c, parceiroNome: nomeParceiro(c.parceiro_vencedor), clienteNome: nomeCliente(c.lead_id),
-      bonificacao, recebido, temBonif, bonifPaga, bruto, ir, liquidoAposIR,
+      bonificacao, recebido, temBonif, bonifPaga, bruto, ir, liquidoAposIR, vencimento, vencimentoPadrao: vencimentoPadraoReceber(c, tz), atrasado,
     };
   });
   return { itens, totais: t };

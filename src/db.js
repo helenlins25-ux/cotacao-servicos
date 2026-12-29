@@ -65,6 +65,7 @@ export async function inicializarBanco() {
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS mopp_url TEXT`);
   // Controle financeiro: data em que recebemos do parceiro / pagamos a bonificacao (vazio = pendente)
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS recebido_em DATE`);
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS vencimento_receber DATE`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS bonificacao_paga_em DATE`);
   // Importacao de historico: novas cotacoes continuam com 2%; registros antigos preservam o percentual da planilha.
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS percentual_faturamento NUMERIC DEFAULT 0.02`);
@@ -478,6 +479,8 @@ export const cotacoes = {
     (await query('UPDATE cotacoes SET comissao_variavel = $2, bonificacao = $3 WHERE id = $1 RETURNING *',
       [Number(id), comissao || 0, bonificacao || 0])).rows[0],
   // Controle financeiro (datas "YYYY-MM-DD" ou null = pendente). Cada tela atualiza so o seu campo.
+  atualizarVencimentoReceber: async (id, data) =>
+    (await query('UPDATE cotacoes SET vencimento_receber = $2 WHERE id = $1 RETURNING *', [Number(id), data || null])).rows[0],
   atualizarRecebido: async (id, recebido_em) =>
     (await query('UPDATE cotacoes SET recebido_em = $2 WHERE id = $1 RETURNING *', [Number(id), recebido_em || null])).rows[0],
   atualizarProfitPago: async (id, pago_em) =>

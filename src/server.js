@@ -1054,7 +1054,7 @@ async function handler(req, res) {
     if (metodo === 'GET' && path === '/financeiro/indicadores') {
       const ehAdm = sessao.perfil === 'adm';
       const hoje = agoraBrasilia().toISOString().slice(0, 10);
-      const fin = await negocio.calcularFinanceiro();
+      const fin = await negocio.calcularFinanceiro(TZ_OFFSET_HORAS);
       const ind = indicadoresMod.calcularIndicadores({
         itens: fin.itens, listaDespesas: ehAdm ? await despesas.listar() : null,
         hoje, periodo: url.searchParams.get('periodo') || '12m', tz: TZ_OFFSET_HORAS,
@@ -1068,7 +1068,7 @@ async function handler(req, res) {
       const situacao = ['aberto', 'pago'].includes(url.searchParams.get('situacao')) ? url.searchParams.get('situacao') : 'todas';
       const mesParam = /^\d{4}-\d{2}$/.test(url.searchParams.get('mes') || '') ? url.searchParams.get('mes') : '';
       const todas = (await despesas.listar()).map((d) => ({ ...d, venc: diaIso(d.vencimento), pagoDia: diaIso(d.pago_em) }));
-      const fin = await negocio.calcularFinanceiro();
+      const fin = await negocio.calcularFinanceiro(TZ_OFFSET_HORAS);
       const aberto = todas.filter((d) => !d.pagoDia);
       const resumo = {
         // ja recebido (mesmo valor da aba Contas a receber); contas do mes e profit a pagar entram como subtracao no saldo
@@ -1176,7 +1176,7 @@ async function handler(req, res) {
 
     // ---- Financeiro (interno: ADM + Comercial) ----
     if (metodo === 'GET' && path === '/financeiro') {
-      const fin = await negocio.calcularFinanceiro();
+      const fin = await negocio.calcularFinanceiro(TZ_OFFSET_HORAS);
       await notificarFechamentosPendentes(req);
       const msg = url.searchParams.get('ok') ? 'Controle financeiro atualizado com sucesso!' : null;
       return html(res, views.paginaFinanceiro(fin, msg));
@@ -1212,6 +1212,10 @@ async function handler(req, res) {
       const recebido_em = body.recebido === 'sim' ? (dataValida(body.recebido_em) || hoje) : null;
       // (o pagamento do profit do parceiro agora e controlado em Financeiro > Contas a pagar)
       await cotacoes.atualizarRecebido(c.id, recebido_em);
+      // vencimento: so guarda se for diferente do padrao (dia 10 do mes seguinte); vazio volta ao padrao
+      const venc = dataValida(body.vencimento_receber);
+      const padrao = negocio.vencimentoPadraoReceber(c, TZ_OFFSET_HORAS);
+      await cotacoes.atualizarVencimentoReceber(c.id, venc && venc !== padrao ? venc : null);
       return redirect(res, '/financeiro?ok=1');
     }
 
