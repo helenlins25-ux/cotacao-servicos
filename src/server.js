@@ -1109,8 +1109,9 @@ async function handler(req, res) {
       resumo.filtrado = situacao !== 'todas' || Boolean(mesParam) || Boolean(busca);
       if (resumo.filtrado) {
         const soma = (arr) => arr.reduce((a, d) => a + Number(d.valor), 0);
-        resumo.aReceber = mesParam ? fin.itens.filter((i) => i.recebido && i.mesRecebimento === mesParam).reduce((a, i) => a + i.bruto, 0) : fin.totais.recebido;
-        resumo.profitParceiros = mesParam ? fin.itens.filter((i) => i.temBonif && !i.bonifPaga && i.mesFechamento === mesParam).reduce((a, i) => a + i.bonificacao, 0) : fin.totais.aPagar;
+        // mesmo criterio da aba Contas a receber: o mes escolhido e o do VENCIMENTO da cotacao
+        resumo.aReceber = mesParam ? fin.itens.filter((i) => i.recebido && String(i.vencimento || '').slice(0, 7) === mesParam).reduce((a, i) => a + i.bruto, 0) : fin.totais.recebido;
+        resumo.profitParceiros = mesParam ? fin.itens.filter((i) => i.temBonif && !i.bonifPaga && String(i.vencimento || '').slice(0, 7) === mesParam).reduce((a, i) => a + i.bonificacao, 0) : fin.totais.aPagar;
         resumo.despesasMes = soma(lista.filter((d) => !d.pagoDia));
         resumo.pagasFiltro = soma(lista.filter((d) => d.pagoDia));
         resumo.vencidas = soma(lista.filter((d) => !d.pagoDia && d.venc < hoje));
