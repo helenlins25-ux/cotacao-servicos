@@ -1065,7 +1065,7 @@ async function handler(req, res) {
       const msg = url.searchParams.get('ok') ? 'Contas a pagar atualizadas com sucesso!' : null;
       const profits = fin.itens.filter((i) => i.temBonif)
         .sort((a, b) => Number(Boolean(a.bonifPaga)) - Number(Boolean(b.bonifPaga)) || b.id - a.id);
-      return html(res, views.paginaContasPagar({ lista, resumo, situacao, mes: mesParam, hoje, msg, profits, profitTotais: { aPagar: fin.totais.aPagar, pago: fin.totais.pago } }));
+      return html(res, views.paginaContasPagar({ lista, resumo, situacao, mes: mesParam, visao: url.searchParams.get('visao') === 'lista' ? 'lista' : 'mes', hoje, msg, profits, profitTotais: { aPagar: fin.totais.aPagar, pago: fin.totais.pago } }));
     }
     if (metodo === 'POST' && path === '/financeiro/contas') {
       const b = await lerBody(req);
