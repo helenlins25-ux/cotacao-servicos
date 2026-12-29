@@ -80,5 +80,6 @@ test('cotação normal usa a mesma base; importado da planilha mantém a conta a
   assert.equal(baseFreteDe(normal), 3500);
   const antigo = { ...normal, registro_historico: 'sim' };
   assert.equal(baseFreteDe(antigo), 4100);
-  assert.equal(profitParceiroNoLiquidoDe(antigo), 300);
+  // o Profit do parceiro nunca e descontado do liquido (nem no historico importado)
+  assert.equal(profitParceiroNoLiquidoDe(antigo), 0);
 });

@@ -54,10 +54,10 @@ export function faturamentoDe(cotacao) {
   return ganho + comissao;
 }
 
-// Quanto do Profit do parceiro ainda precisa ser descontado no liquido.
-// Na regra atual ele ja saiu da base do ganho (e e repassado ao parceiro), entao nao desconta de novo.
-export function profitParceiroNoLiquidoDe(cotacao) {
-  return ehImportadoDaPlanilha(cotacao) ? Number(cotacao.bonificacao || 0) : 0;
+// O Profit do parceiro NUNCA e descontado do liquido: ele e repassado ao parceiro (so a Stractton
+// fica com ganho + Profit Stractton). Vale para todos os registros, inclusive o historico importado.
+export function profitParceiroNoLiquidoDe() {
+  return 0;
 }
 
 // Faturamento LIQUIDO (antes do IR) = bruto - o que ainda deve sair do bruto.

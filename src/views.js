@@ -1065,7 +1065,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
 
 // ---------------- DETALHE (INTERNO) ----------------
 export function paginaDetalheCotacao(c, convites, info) {
-  const { status, faturamento, vencedorNome, percFixo, baseFrete, liquidoDetalhe, contaAntiga = false, tz = -3, comerciais = [], expirada, aviso, lead, leadsLista } = info;
+  const { status, faturamento, vencedorNome, percFixo, baseFrete, tz = -3, comerciais = [], expirada, aviso, lead, leadsLista } = info;
 
   // Vinculo com o modulo Leads
   const optsLeadVinc = ['<option value="">Nenhum (desvincular)</option>']
@@ -1136,18 +1136,13 @@ export function paginaDetalheCotacao(c, convites, info) {
         <div class="fech-item"><span class="fech-rot">Profit Stractton</span><span class="fech-val">${fmtMoeda(c.comissao_variavel)}</span></div>
         <div class="fech-sinal">=</div>
         <div class="fech-item destaque"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
-        ${contaAntiga ? `<div class="fech-item sec"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
-        <div class="fech-sinal">−</div>
-        <div class="fech-item"><span class="fech-rot">Profit do parceiro</span><span class="fech-val">${fmtMoeda(c.bonificacao)}</span></div>
-        <div class="fech-sinal">=</div>
-        <div class="fech-item liquido"><span class="fech-rot">Faturamento líquido</span><span class="fech-val">${fmtMoeda(liquidoDetalhe)}</span></div>`
-        : `<div class="fech-item sec"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
+        <div class="fech-item sec"><span class="fech-rot">Faturamento total</span><span class="fech-val">${fmtMoeda(faturamento)}</span></div>
         <div class="fech-sinal">−</div>
         <div class="fech-item"><span class="fech-rot">IR (10%)</span><span class="fech-val">${fmtMoeda(faturamento * 0.1)}</span></div>
         <div class="fech-sinal">=</div>
-        <div class="fech-item liquido"><span class="fech-rot">Líquido (após IR)</span><span class="fech-val">${fmtMoeda(faturamento * 0.9)}</span></div>`}
+        <div class="fech-item liquido"><span class="fech-rot">Líquido (após IR)</span><span class="fech-val">${fmtMoeda(faturamento * 0.9)}</span></div>
       </div>
-      ${contaAntiga ? '' : `<p class="muted" style="margin:10px 0 0">Profit do parceiro: <strong>${fmtMoeda(c.bonificacao)}</strong>. Ele é repassado ao parceiro e já saiu da base do ganho (frete − Profit Stractton − Profit do parceiro), por isso não é descontado de novo.</p>`}
+      <p class="muted" style="margin:10px 0 0">Profit do parceiro: <strong>${fmtMoeda(c.bonificacao)}</strong>. Ele é repassado ao parceiro e não entra no líquido da Stractton.</p>
       <form method="post" action="/cotacoes/${c.id}/comissao" class="fech-form">
         <div class="fech-form-titulo">✏️ Editar valores</div>
         <div class="fech-form-campos">
