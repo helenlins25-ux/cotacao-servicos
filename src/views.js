@@ -955,6 +955,40 @@ export function paginaNovaCotacao(parceiros, comerciais, extra = {}) {
 }
 
 // ---------------- LISTA DE COTACOES ----------------
+
+// Botao "Colunas": cada usuario escolhe quais colunas da tabela aparecem (salvo em /preferencias/colunas).
+// colunas = [[chave, rotulo, ...], ...]; ocultas = Set com as chaves escondidas. A tabela precisa ter id="tab-<tabela>"
+// e cada <th>/<td> do tipo escolhivel com data-col="<chave>" (e class="col-oculta" quando escondida).
+function seletorColunas(tabela, colunas, ocultas) {
+  return `
+    <details class="colunas-menu" data-tabela="${tabela}">
+      <summary class="btn btn-sec">Colunas</summary>
+      <div class="colunas-caixa">
+        <p class="muted" style="margin:0 0 8px">Escolha o que aparece. Vale só para você.</p>
+        ${colunas.map(([k, nome]) => `<label><input type="checkbox" value="${k}" ${ocultas.has(k) ? '' : 'checked'}> ${nome}</label>`).join('')}
+        <button type="button" class="btn btn-sec colunas-padrao">Mostrar todas</button>
+      </div>
+    </details>
+    <script>
+    (function(){
+      var menu=document.currentScript.previousElementSibling; if(!menu) return;
+      var tab=document.getElementById('tab-${tabela}');
+      var boxes=[].slice.call(menu.querySelectorAll('input[type=checkbox]'));
+      function aplicar(){
+        var ocultas=[];
+        boxes.forEach(function(b){
+          if(!b.checked) ocultas.push(b.value);
+          if(tab) tab.querySelectorAll('[data-col="'+b.value+'"]').forEach(function(el){ el.classList.toggle('col-oculta',!b.checked); });
+        });
+        fetch('/preferencias/colunas',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'tabela=${tabela}&ocultas='+encodeURIComponent(ocultas.join(','))}).catch(function(){});
+      }
+      boxes.forEach(function(b){ b.addEventListener('change',aplicar); });
+      menu.querySelector('.colunas-padrao').addEventListener('click',function(){ boxes.forEach(function(b){b.checked=true;}); aplicar(); });
+      document.addEventListener('click',function(e){ if(menu.open && !menu.contains(e.target)) menu.open=false; });
+    })();
+    </script>`;
+}
+
 export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
   const veiculoCel = (c) => {
     if (c.status !== 'fechada') return '<span class="muted">—</span>';
@@ -993,32 +1027,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
       ${COLUNAS.map(([k, , fn]) => `<td data-col="${k}"${cls(k)}>${fn(c)}</td>`).join('')}
     </tr>`).join('') || `<tr><td colspan="12" class="muted">${opcoes.total ? 'Nenhuma cotação encontrada com estes filtros.' : 'Nenhuma cotação criada ainda.'}</td></tr>`;
   const cabecalho = `<th>#</th>${COLUNAS.map(([k, nome]) => `<th data-col="${k}"${cls(k)}>${nome}</th>`).join('')}`;
-  const menuColunas = `
-    <details class="colunas-menu" id="colunas-menu" data-tabela="cotacoes">
-      <summary class="btn btn-sec">Colunas</summary>
-      <div class="colunas-caixa">
-        <p class="muted" style="margin:0 0 8px">Escolha o que aparece. Vale só para você.</p>
-        ${COLUNAS.map(([k, nome]) => `<label><input type="checkbox" value="${k}" ${ocultas.has(k) ? '' : 'checked'}> ${nome}</label>`).join('')}
-        <button type="button" class="btn btn-sec" id="colunas-padrao">Mostrar todas</button>
-      </div>
-    </details>
-    <script>
-    (function(){
-      var menu=document.getElementById('colunas-menu'); if(!menu) return;
-      var boxes=[].slice.call(menu.querySelectorAll('input[type=checkbox]'));
-      function aplicar(){
-        var ocultas=[];
-        boxes.forEach(function(b){
-          if(!b.checked) ocultas.push(b.value);
-          document.querySelectorAll('[data-col="'+b.value+'"]').forEach(function(el){ el.classList.toggle('col-oculta',!b.checked); });
-        });
-        fetch('/preferencias/colunas',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'tabela='+menu.dataset.tabela+'&ocultas='+encodeURIComponent(ocultas.join(','))}).catch(function(){});
-      }
-      boxes.forEach(function(b){ b.addEventListener('change',aplicar); });
-      document.getElementById('colunas-padrao').addEventListener('click',function(){ boxes.forEach(function(b){b.checked=true;}); aplicar(); });
-      document.addEventListener('click',function(e){ if(menu.open && !menu.contains(e.target)) menu.open=false; });
-    })();
-    </script>`;
+  const menuColunas = seletorColunas('cotacoes', COLUNAS, ocultas);
   const f = filtros;
   const temFiltro = Boolean(f.q || f.cliente || f.status || f.comercial);
   const optCli = ['<option value="">Todos os clientes</option>']
@@ -1044,7 +1053,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
         <div><label>Comercial</label><select name="comercial" onchange="this.form.submit()">${optCom}</select></div>
         <div class="filtro-acoes"><button type="submit">Filtrar</button>${temFiltro ? '<a class="btn btn-sec" href="/cotacoes">Limpar filtros</a>' : ''}</div>
       </form>
-      <div class="tabela-wrap"><table>
+      <div class="tabela-wrap"><table id="tab-cotacoes">
         <thead><tr>${cabecalho}</tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
@@ -1284,8 +1293,15 @@ function abasFinanceiro(ativa) {
   </div>`;
 }
 
+const COLUNAS_RECEBER = [
+  ['trajeto', 'Trajeto'], ['cliente', 'Cliente'], ['parceiro', 'Parceiro'], ['comercial', 'Comercial'],
+  ['fechamento', 'Data do fechamento'], ['frete', 'Valor do frete'], ['bruto', 'Faturamento bruto'],
+  ['situacao', 'Situação (recebido)'], ['vencimento', 'Vencimento'], ['ir', 'IR (10% do bruto)'],
+  ['profit', 'Profit do parceiro'], ['liquido', 'Líquido'], ['controle', 'Controle (recebimento e vencimento)'],
+];
 export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
   const { itens, totais } = fin;
+  const ocultasR = new Set(opcoes.colunasOcultas || []);
   const f = filtros;
   const temFiltro = Boolean(f.q || f.cliente || f.parceiro || f.situacao || f.comercial || f.mes);
   const sel = (lista, atual, vazio) => [`<option value="">${vazio}</option>`].concat(lista.map((n) => `<option value="${esc(n)}" ${atual === n ? 'selected' : ''}>${esc(n)}</option>`)).join('');
@@ -1331,19 +1347,27 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
         </div>
       </form>`;
 
+    const celulas = {
+      trajeto: `${esc(c.origem)} → ${esc(c.destino)}`,
+      cliente: esc(c.clienteNome),
+      parceiro: esc(c.parceiroNome),
+      comercial: esc(c.comercial) || '—',
+      fechamento: c.diaFechamento ? fmtDataSimples(c.diaFechamento) : '—',
+      frete: fmtMoeda(c.valor_fechado),
+      bruto: fmtMoeda(c.bruto),
+      situacao: recebCel,
+      vencimento: `${c.vencimento ? fmtDataSimples(c.vencimento) : '<span class="muted">—</span>'}${c.atrasado ? '<br><span class="tag cancelada">Atrasado</span>' : ''}`,
+      ir: fmtMoeda(c.ir),
+      profit: bonifCel,
+      liquido: `<strong>${fmtMoeda(c.liquidoAposIR)}</strong>`,
+      controle: form,
+    };
     return `
     <tr>
       <td><a href="/cotacoes/${c.id}">#${c.id}</a></td>
-      <td>${esc(c.origem)} → ${esc(c.destino)}</td>
-      <td>${esc(c.parceiroNome)}<br><span class="muted">Cliente: ${esc(c.clienteNome)}</span></td>
-      <td>${fmtMoeda(c.bruto)}<br>${recebCel}</td>
-      <td>${c.vencimento ? fmtDataSimples(c.vencimento) : '<span class="muted">—</span>'}${c.atrasado ? '<br><span class="tag cancelada">Atrasado</span>' : ''}</td>
-      <td>${fmtMoeda(c.ir)}</td>
-      <td>${bonifCel}</td>
-      <td><strong>${fmtMoeda(c.liquidoAposIR)}</strong></td>
-      <td>${form}</td>
+      ${COLUNAS_RECEBER.map(([k]) => `<td data-col="${k}"${ocultasR.has(k) ? ' class="col-oculta"' : ''}>${celulas[k]}</td>`).join('')}
     </tr>`;
-  }).join('') || `<tr><td colspan="9" class="muted">${temFiltro ? 'Nenhuma cotação encontrada com estes filtros.' : 'Nenhuma cotação fechada ainda.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="13" class="muted">${temFiltro ? 'Nenhuma cotação encontrada com estes filtros.' : 'Nenhuma cotação fechada ainda.'}</td></tr>`;
 
   return layout('Financeiro', `
     <h1>💳 Financeiro</h1>
@@ -1365,9 +1389,10 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
     <div class="card">
       <h2>Cotações fechadas</h2>
       <p class="muted">Marque se já recebemos o faturamento do parceiro. O vencimento padrão é o dia 10 do mês seguinte ao fechamento (pode ser trocado em cada cotação). O pagamento do profit do parceiro é controlado na aba <a href="/financeiro/contas">Contas a pagar</a>.</p>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:10px">${seletorColunas('receber', COLUNAS_RECEBER, ocultasR)}</div>
       ${barraFiltros}
-      <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>Trajeto</th><th>Parceiro</th><th>Faturamento bruto (a receber do parceiro)</th><th>Vencimento</th><th>IR (10% do bruto)</th><th>Profit do parceiro</th><th>Líquido</th><th>Controle</th></tr></thead>
+      <div class="tabela-wrap"><table id="tab-receber">
+        <thead><tr><th>#</th>${COLUNAS_RECEBER.map(([k, nome]) => `<th data-col="${k}"${ocultasR.has(k) ? ' class="col-oculta"' : ''}>${nome}</th>`).join('')}</tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
     </div>
@@ -1379,7 +1404,11 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
 // ---------------- CONTAS A PAGAR (despesas da empresa - so ADM) ----------------
 export const FORMAS_PAGAMENTO_VIEW = ['Pix', 'Boleto', 'Transferência (TED/DOC)', 'Cartão de crédito', 'Débito automático', 'Dinheiro', 'Outro'];
 const CATEGORIAS_DESPESA = ['Alvará / Taxas', 'Internet / Telefone', 'Aluguel', 'Salários / Encargos', 'Impostos', 'Contador', 'Sistemas / Software', 'Marketing', 'Outros'];
-export function paginaContasPagar({ lista, resumo, situacao, mes, busca = '', visao = 'mes', hoje, msg, profits = [], profitTotais = { aPagar: 0, pago: 0 } }) {
+const COLUNAS_PROFIT = [
+  ['trajeto', 'Trajeto'], ['parceiro', 'Parceiro'], ['cliente', 'Cliente'], ['comercial', 'Comercial'],
+  ['fechamento', 'Data do fechamento'], ['profit', 'Profit'], ['situacao', 'Situação'], ['acoes', 'Ações'],
+];
+export function paginaContasPagar({ colunasOcultas = [], lista, resumo, situacao, mes, busca = '', visao = 'mes', hoje, msg, profits = [], profitTotais = { aPagar: 0, pago: 0 } }) {
   // Uma linha de conta (parcela ou conta unica). gk = chave do grupo (parcelas ficam escondidas ate expandir).
   const linhaConta = (d, gk) => {
     const paga = Boolean(d.pagoDia);
@@ -1448,22 +1477,28 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, busca = '', vi
   ).join('') || '<tr><td colspan="5" class="muted">Nenhuma conta encontrada.</td></tr>';
   const temGrupos = ordem.some((o) => o.grupo);
 
+  const ocultasP = new Set(colunasOcultas);
   const linhasProfit = profits.map((i) => {
     const paga = Boolean(i.bonifPaga);
-    return `<tr>
-      <td><a href="/cotacoes/${i.id}">#${i.id}</a></td>
-      <td>${esc(i.origem)} → ${esc(i.destino)}</td>
-      <td>${esc(i.parceiroNome)}</td>
-      <td>${fmtMoeda(i.bonificacao)}</td>
-      <td>${paga ? `<span class="tag fechada">✅ Pago em ${fmtDataSimples(i.bonificacao_paga_em)}</span>` : '<span class="tag em_andamento">⏳ A pagar</span>'}</td>
-      <td>
-        <form method="post" action="/financeiro/contas/profit/${i.id}" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    const cel = {
+      trajeto: `${esc(i.origem)} → ${esc(i.destino)}`,
+      parceiro: esc(i.parceiroNome),
+      cliente: esc(i.clienteNome),
+      comercial: esc(i.comercial) || '—',
+      fechamento: i.diaFechamento ? fmtDataSimples(i.diaFechamento) : '—',
+      profit: fmtMoeda(i.bonificacao),
+      situacao: paga ? `<span class="tag fechada">✅ Pago em ${fmtDataSimples(i.bonificacao_paga_em)}</span>` : '<span class="tag em_andamento">⏳ A pagar</span>',
+      acoes: `<form method="post" action="/financeiro/contas/profit/${i.id}" style="margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <input type="hidden" name="pago" value="${paga ? 'nao' : 'sim'}">
           ${paga ? '' : `<input type="date" name="pago_em" value="${esc(hoje)}" style="padding:5px">`}
           <button type="submit" style="padding:6px 12px;font-size:13px">${paga ? '↩ Desfazer pagamento' : '✔ Marcar como pago'}</button>
-        </form>
-      </td></tr>`;
-  }).join('') || '<tr><td colspan="6" class="muted">Nenhuma cotação com profit do parceiro.</td></tr>';
+        </form>`,
+    };
+    return `<tr>
+      <td><a href="/cotacoes/${i.id}">#${i.id}</a></td>
+      ${COLUNAS_PROFIT.map(([k]) => `<td data-col="${k}"${ocultasP.has(k) ? ' class="col-oculta"' : ''}>${cel[k]}</td>`).join('')}
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" class="muted">Nenhuma cotação com profit do parceiro.</td></tr>';
 
   const totalLista = lista.reduce((s, d) => s + Number(d.valor), 0);
   const opt = (v, t) => `<option value="${v}" ${situacao === v ? 'selected' : ''}>${t}</option>`;
@@ -1672,8 +1707,9 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, busca = '', vi
     <div class="card">
       <h2>🤝 Profit dos parceiros (cotações fechadas)</h2>
       <p class="muted">A pagar: <strong>${fmtMoeda(profitTotais.aPagar)}</strong> · Já pago: <strong>${fmtMoeda(profitTotais.pago)}</strong>. O valor do profit é definido no fechamento de cada cotação.</p>
-      <div class="tabela-wrap"><table>
-        <thead><tr><th>Cotação</th><th>Trajeto</th><th>Parceiro</th><th>Profit</th><th>Situação</th><th>Ações</th></tr></thead>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:10px">${seletorColunas('profit_parceiros', COLUNAS_PROFIT, ocultasP)}</div>
+      <div class="tabela-wrap"><table id="tab-profit_parceiros">
+        <thead><tr><th>Cotação</th>${COLUNAS_PROFIT.map(([k, nome]) => `<th data-col="${k}"${ocultasP.has(k) ? ' class="col-oculta"' : ''}>${nome}</th>`).join('')}</tr></thead>
         <tbody>${linhasProfit}</tbody>
       </table></div>
     </div>

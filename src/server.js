@@ -384,6 +384,19 @@ function html(res, body, status = 200) {
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(body);
 }
+// ---- Colunas escolhidas por cada usuario (tabelas com botao "Colunas") ----
+const COLUNAS_VALIDAS = {
+  receber: ['trajeto', 'cliente', 'parceiro', 'comercial', 'fechamento', 'frete', 'bruto', 'situacao', 'vencimento', 'ir', 'profit', 'liquido', 'controle'],
+  profit_parceiros: ['trajeto', 'parceiro', 'cliente', 'comercial', 'fechamento', 'profit', 'situacao', 'acoes'],
+  cotacoes: ['cliente', 'trajeto', 'comercial', 'respostas', 'prazo', 'coleta', 'entrega', 'status', 'veiculo', 'faturamento', 'pendencias'],
+};
+// colunas escondidas de inicio (enquanto o usuario nao escolher)
+const COLUNAS_PADRAO_OCULTAS = { receber: ['fechamento', 'frete'], profit_parceiros: ['cliente', 'comercial', 'fechamento'] };
+const colunasOcultasDe = async (usuarioId, tabela) => {
+  const salvo = (await usuarios.preferencias(usuarioId))[`colunas_${tabela}`];
+  return Array.isArray(salvo) ? salvo : (COLUNAS_PADRAO_OCULTAS[tabela] || []);
+};
+
 function querJson(req) {
   return /application\/json/i.test(String(req.headers.accept || ''));
 }
@@ -1109,7 +1122,7 @@ async function handler(req, res) {
       const msg = url.searchParams.get('ok') ? 'Contas a pagar atualizadas com sucesso!' : null;
       const profits = fin.itens.filter((i) => i.temBonif)
         .sort((a, b) => Number(Boolean(a.bonifPaga)) - Number(Boolean(b.bonifPaga)) || b.id - a.id);
-      return html(res, views.paginaContasPagar({ lista, resumo, situacao, mes: mesParam, busca, visao: url.searchParams.get('visao') === 'lista' ? 'lista' : 'mes', hoje, msg, profits, profitTotais: { aPagar: fin.totais.aPagar, pago: fin.totais.pago } }));
+      return html(res, views.paginaContasPagar({ colunasOcultas: await colunasOcultasDe(sessao.usuarioId, 'profit_parceiros'), lista, resumo, situacao, mes: mesParam, busca, visao: url.searchParams.get('visao') === 'lista' ? 'lista' : 'mes', hoje, msg, profits, profitTotais: { aPagar: fin.totais.aPagar, pago: fin.totais.pago } }));
     }
     if (metodo === 'POST' && path === '/financeiro/contas') {
       const b = await lerBody(req);
@@ -1233,6 +1246,7 @@ async function handler(req, res) {
       const hojeBr = agoraBrasilia().toISOString().slice(0, 7);
       const totais = temFiltros ? negocio.totaisFinanceiro(itens, filtros.mes || hojeBr) : fin.totais;
       opcoes.mesVence = filtros.mes || hojeBr;
+      opcoes.colunasOcultas = await colunasOcultasDe(sessao.usuarioId, 'receber');
       return html(res, views.paginaFinanceiro({ ...fin, itens, totais }, msg, filtros, opcoes));
     }
     // ---- Relatorio financeiro por Cliente / Parceiro (tela e CSV) ----
@@ -1389,7 +1403,6 @@ async function handler(req, res) {
 
     // ---- Lista de cotacoes ----
     // Preferencias de cada usuario (so afetam quem as salvou)
-    const COLUNAS_VALIDAS = { cotacoes: ['cliente', 'trajeto', 'comercial', 'respostas', 'prazo', 'coleta', 'entrega', 'status', 'veiculo', 'faturamento', 'pendencias'] };
     if (metodo === 'POST' && path === '/preferencias/colunas' && sessao) {
       const b = await lerBody(req);
       const validas = COLUNAS_VALIDAS[b.tabela];
@@ -1421,7 +1434,7 @@ async function handler(req, res) {
         filtradas = filtradas.filter((c) => [c.id, c.cliente, c.origem, c.destino, c.produto, c.comercial].some((v) => norm(v).includes(termo)));
       }
       const clientes = [...new Set(todas.map((c) => c.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-      return html(res, views.paginaListaCotacoes(filtradas, filtros, { clientes, comerciais: negocio.COMERCIAIS, total: todas.length, haAvulsas: todas.some((c) => !c.cliente), colunasOcultas: (await usuarios.preferencias(sessao.usuarioId)).colunas_cotacoes || [] }));
+      return html(res, views.paginaListaCotacoes(filtradas, filtros, { clientes, comerciais: negocio.COMERCIAIS, total: todas.length, haAvulsas: todas.some((c) => !c.cliente), colunasOcultas: await colunasOcultasDe(sessao.usuarioId, 'cotacoes') }));
     }
 
     // ---- Parceiros ----
