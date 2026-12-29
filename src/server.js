@@ -1322,9 +1322,29 @@ async function handler(req, res) {
 
     // ---- Lista de cotacoes ----
     if (metodo === 'GET' && path === '/cotacoes') {
-      const lista = await negocio.carregarCotacoesProcessadas();
+      const [processadas, todosLeads] = await Promise.all([negocio.carregarCotacoesProcessadas(), leads.listar()]);
       await notificarFechamentosPendentes(req);
-      return html(res, views.paginaListaCotacoes(lista));
+      // Cliente = empresa do lead vinculado a cotacao (sem lead = cotacao avulsa)
+      const nomeCliente = new Map(todosLeads.map((l) => [Number(l.id), l.empresa]));
+      const todas = processadas.map((c) => ({ ...c, cliente: c.lead_id ? (nomeCliente.get(Number(c.lead_id)) || '') : '', leadId: c.lead_id ? Number(c.lead_id) : null }));
+      const norm = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const filtros = {
+        q: String(url.searchParams.get('q') || '').trim().slice(0, 80),
+        cliente: String(url.searchParams.get('cliente') || '').slice(0, 150),
+        status: String(url.searchParams.get('status') || ''),
+        comercial: negocio.COMERCIAIS.includes(url.searchParams.get('comercial')) ? url.searchParams.get('comercial') : '',
+      };
+      let filtradas = todas;
+      if (filtros.cliente === '__sem') filtradas = filtradas.filter((c) => !c.cliente);
+      else if (filtros.cliente) filtradas = filtradas.filter((c) => norm(c.cliente) === norm(filtros.cliente));
+      if (filtros.status) filtradas = filtradas.filter((c) => c.status === filtros.status);
+      if (filtros.comercial) filtradas = filtradas.filter((c) => c.comercial === filtros.comercial);
+      if (filtros.q) {
+        const termo = norm(filtros.q.replace(/^#/, ''));
+        filtradas = filtradas.filter((c) => [c.id, c.cliente, c.origem, c.destino, c.produto, c.comercial].some((v) => norm(v).includes(termo)));
+      }
+      const clientes = [...new Set(todas.map((c) => c.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+      return html(res, views.paginaListaCotacoes(filtradas, filtros, { clientes, comerciais: negocio.COMERCIAIS, total: todas.length, haAvulsas: todas.some((c) => !c.cliente) }));
     }
 
     // ---- Parceiros ----

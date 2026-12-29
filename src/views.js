@@ -334,6 +334,12 @@ function layout(title, body, externo = false) {
     .dlg-edit summary { padding:10px 14px; font-size:13.5px; font-weight:650; cursor:pointer; color:var(--texto-2); }
     .dlg-edit form { padding:0 14px 14px; }
     .dlg-edit textarea { min-height:78px; }
+    .filtros-topo { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; margin-bottom:14px; }
+    .filtros { display:grid; grid-template-columns:minmax(220px,2fr) repeat(3,minmax(150px,1fr)) auto; gap:12px; align-items:end; margin:0 0 16px; padding:14px 16px; background:#f8f9fb; border:1px solid var(--linha); border-radius:13px; }
+    .filtros label { margin:0 0 5px; }
+    .filtro-acoes { display:flex; gap:8px; }
+    @media (max-width:1000px) { .filtros { grid-template-columns:1fr 1fr; } .filtro-busca { grid-column:1 / -1; } .filtro-acoes { grid-column:1 / -1; } }
+    @media (max-width:640px) { .filtros { grid-template-columns:1fr; } }
     /* ---------- Indicadores (KPI) ---------- */
     .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:16px; margin-bottom:4px; }
     .kpi { --acc:var(--ouro); position:relative; overflow:hidden; min-height:112px; padding:20px 20px 18px; background:#fff;
@@ -921,7 +927,7 @@ export function paginaNovaCotacao(parceiros, comerciais, extra = {}) {
 }
 
 // ---------------- LISTA DE COTACOES ----------------
-export function paginaListaCotacoes(cotacoes) {
+export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
   const veiculoCel = (c) => {
     if (c.status !== 'fechada') return '<span class="muted">—</span>';
     if (c.veiculo_placa) return `<span class="tag fechada">🚚 ${esc(c.veiculo_placa)}</span>`;
@@ -941,6 +947,7 @@ export function paginaListaCotacoes(cotacoes) {
   const linhas = cotacoes.map(c => `
     <tr>
       <td><a href="/cotacoes/${c.id}">#${c.id}</a></td>
+      <td>${c.cliente ? `<a href="/leads/${Number(c.leadId)}"><strong>${esc(c.cliente)}</strong></a>` : '<span class="muted">Cotação avulsa</span>'}</td>
       <td>${esc(c.origem)} → ${esc(c.destino)}</td>
       <td>${esc(c.comercial) || '—'}</td>
       <td>${c.respondidas}/${c.convidados}</td>
@@ -949,15 +956,33 @@ export function paginaListaCotacoes(cotacoes) {
       <td>${veiculoCel(c)}</td>
       <td>${c.status === 'fechada' ? fmtMoeda(c.faturamento) : '<span class="muted">—</span>'}</td>
       <td>${pendenciasCel(c)}</td>
-    </tr>`).join('') || '<tr><td colspan="9" class="muted">Nenhuma cotação criada ainda.</td></tr>';
+    </tr>`).join('') || `<tr><td colspan="10" class="muted">${opcoes.total ? 'Nenhuma cotação encontrada com estes filtros.' : 'Nenhuma cotação criada ainda.'}</td></tr>`;
+  const f = filtros;
+  const temFiltro = Boolean(f.q || f.cliente || f.status || f.comercial);
+  const optCli = ['<option value="">Todos os clientes</option>']
+    .concat((opcoes.clientes || []).map((n) => `<option value="${esc(n)}" ${f.cliente === n ? 'selected' : ''}>${esc(n)}</option>`))
+    .concat(opcoes.haAvulsas ? [`<option value="__sem" ${f.cliente === '__sem' ? 'selected' : ''}>Cotações avulsas (sem cliente)</option>`] : []).join('');
+  const optSta = ['<option value="">Todas as situações</option>']
+    .concat(Object.entries(rotuloStatus).map(([k, v]) => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${esc(v)}</option>`)).join('');
+  const optCom = ['<option value="">Todos os comerciais</option>']
+    .concat((opcoes.comerciais || []).map((n) => `<option value="${esc(n)}" ${f.comercial === n ? 'selected' : ''}>${esc(n)}</option>`)).join('');
 
   return layout('Cotações', `
     <h1>Cotações</h1>
     <div class="card">
-      <a class="btn" href="/cotacoes/nova">+ Nova cotação</a>
-      <br><br>
+      <div class="filtros-topo">
+        <a class="btn btn-ouro" href="/cotacoes/nova">+ Nova cotação</a>
+        <span class="muted">${temFiltro ? `<strong>${cotacoes.length}</strong> de ${opcoes.total || 0} cotações` : `${opcoes.total || 0} cotações`}</span>
+      </div>
+      <form method="get" action="/cotacoes" class="filtros">
+        <div class="filtro-busca"><label>Buscar</label><input type="search" name="q" value="${esc(f.q || '')}" placeholder="Cliente, cidade, produto ou nº da cotação"></div>
+        <div><label>Cliente</label><select name="cliente" onchange="this.form.submit()">${optCli}</select></div>
+        <div><label>Situação</label><select name="status" onchange="this.form.submit()">${optSta}</select></div>
+        <div><label>Comercial</label><select name="comercial" onchange="this.form.submit()">${optCom}</select></div>
+        <div class="filtro-acoes"><button type="submit">Filtrar</button>${temFiltro ? '<a class="btn btn-sec" href="/cotacoes">Limpar filtros</a>' : ''}</div>
+      </form>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>Trajeto</th><th>Comercial</th><th>Respostas</th><th>Prazo</th><th>Status</th><th>Veículo</th><th>Faturamento</th><th>Pendências</th></tr></thead>
+        <thead><tr><th>#</th><th>Cliente</th><th>Trajeto</th><th>Comercial</th><th>Respostas</th><th>Prazo</th><th>Status</th><th>Veículo</th><th>Faturamento</th><th>Pendências</th></tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
     </div>
