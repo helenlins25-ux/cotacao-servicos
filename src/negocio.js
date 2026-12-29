@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { parceiros, cotacoes, convites, leads, dadosParaAssinatura } from './db.js';
 
 export const COMERCIAIS = ['Carlos', 'Everton', 'Tiago'];
-export const PERC_FIXO = 0.02; // 2% sobre o valor do frete vencedor
+export const PERC_FIXO = 0.02; // 2% sobre o valor do frete vencedor menos o Profit Stractton
 export const PERC_IR = 0.10;   // 10% do faturamento bruto, referente ao imposto de renda
 export const SEM_CLIENTE = 'Sem cliente (cotação avulsa)';
 
@@ -33,10 +33,19 @@ export function percentualFaturamentoDe(cotacao) {
   return valor == null || valor === '' ? PERC_FIXO : Number(valor);
 }
 
-// Faturamento TOTAL de uma cotacao fechada = percentual do frete + Profit Stractton.
+// Base de calculo do percentual.
+// Novas cotacoes: valor total do frete MENOS o Profit Stractton.
+// Historico importado: o "frete sem Profit" da planilha ja vem sem o profit, entao nao desconta de novo.
+export function baseFreteDe(cotacao) {
+  const frete = Number(cotacao.valor_fechado || 0);
+  if (cotacao.registro_historico === 'sim') return frete;
+  return Math.max(0, frete - Number(cotacao.comissao_variavel || 0));
+}
+
+// Faturamento TOTAL de uma cotacao fechada = percentual sobre (frete - Profit Stractton) + Profit Stractton.
 export function faturamentoDe(cotacao) {
   if (!cotacao.fechado_em || cotacao.valor_fechado == null) return 0;
-  const fixo = Number(cotacao.valor_fechado) * percentualFaturamentoDe(cotacao);
+  const fixo = baseFreteDe(cotacao) * percentualFaturamentoDe(cotacao);
   const comissao = Number(cotacao.comissao_variavel || 0);
   return fixo + comissao;
 }

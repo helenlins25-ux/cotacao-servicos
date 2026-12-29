@@ -33,7 +33,7 @@ Inclui **dashboard de indicadores** e controle de **faturamento** interno.
 | 🟢 **Fechada** | Prazo encerrado → vence **automaticamente o menor valor** |
 
 **Faturamento** (interno)
-- Novas cotações: **2% fixos** sobre o valor do frete vencedor + **Profit Stractton** (editável no fechamento)
+- Novas cotações: **2%** sobre (valor total do frete vencedor − **Profit Stractton**) + **Profit Stractton** (editável no fechamento)
 - Histórico importado: preserva o percentual informado na planilha (0%, 1%, 2%, 3% etc.)
 
 **Dashboard de indicadores**
