@@ -1358,9 +1358,7 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
     </div>
     <br>
     <div class="kpis">
-      <div class="kpi amar"><div class="n">${fmtMoeda(totais.aReceber)}</div><div class="l">A receber (bruto)</div><div class="l" style="margin-top:6px;text-transform:none;letter-spacing:0;font-size:13px;color:#047857"><strong>Líquido: ${fmtMoeda(totais.aReceberLiquido)}</strong> <span class="muted">(após IR e profit do parceiro)</span></div></div>
       <div class="kpi verd"><div class="n">${fmtMoeda(totais.recebido)}</div><div class="l">Já recebido (bruto)</div><div class="l" style="margin-top:6px;text-transform:none;letter-spacing:0;font-size:13px;color:#047857"><strong>Líquido: ${fmtMoeda(totais.recebidoLiquido)}</strong></div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(totais.venceNoMes)}</div><div class="l">${temFiltro && f.mes ? `Vence em ${esc(f.mes.slice(5, 7) + '/' + f.mes.slice(0, 4))} (dia 10)` : 'Vence neste mês (dia 10)'}</div></div>
       <div class="kpi roxo"><div class="n">${fmtMoeda(totais.atrasado)}</div><div class="l">Atrasado</div></div>
     </div>
     <br>
