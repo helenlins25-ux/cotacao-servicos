@@ -194,7 +194,6 @@ export async function calcularFinanceiro(tz = -3) {
   // Cliente = empresa do lead de origem da cotacao (sem lead = avulsa)
   const nomeCliente = (id) => (id ? todosLeads.find((l) => l.id === id)?.empresa : null) || SEM_CLIENTE;
 
-  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, liquidoAposIR: 0, atrasado: 0, venceNoMes: 0 };
   const itens = lista.map((c) => {
     const bonificacao = Number(c.bonificacao || 0);
     const recebido = Boolean(c.recebido_em);
@@ -205,19 +204,34 @@ export async function calcularFinanceiro(tz = -3) {
     const liquidoAposIR = bruto - ir - bonificacao;
     const vencimento = vencimentoReceberDe(c, tz);
     const atrasado = !recebido && Boolean(vencimento) && vencimento < hoje;
-    if (recebido) t.recebido += bruto; else {
-      t.aReceber += bruto;
-      if (atrasado) t.atrasado += bruto;
-      if (vencimento && vencimento.slice(0, 7) === mesAtual) t.venceNoMes += bruto;
-    }
-    if (temBonif) { if (bonifPaga) t.pago += bonificacao; else t.aPagar += bonificacao; }
-    t.bruto += bruto; t.ir += ir; t.liquidoAposIR += liquidoAposIR;
+    const fechamentoDia = c.fechado_em ? (() => {
+      const d = new Date(c.fechado_em instanceof Date ? c.fechado_em : String(c.fechado_em).includes('T') ? c.fechado_em : String(c.fechado_em).replace(' ', 'T') + 'Z');
+      return Number.isNaN(d.getTime()) ? '' : new Date(d.getTime() + tz * 3600 * 1000).toISOString().slice(0, 10);
+    })() : '';
     return {
       ...c, parceiroNome: nomeParceiro(c.parceiro_vencedor), clienteNome: nomeCliente(c.lead_id),
       bonificacao, recebido, temBonif, bonifPaga, bruto, ir, liquidoAposIR, vencimento, vencimentoPadrao: vencimentoPadraoReceber(c, tz), atrasado,
+      mesFechamento: fechamentoDia.slice(0, 7), mesRecebimento: diaDe(c.recebido_em).slice(0, 7),
     };
   });
+  const t = totaisFinanceiro(itens, mesAtual);
   return { itens, totais: t };
+}
+
+// Soma os cartoes do topo da aba Contas a receber para QUALQUER lista de itens (todos ou filtrados).
+// ymAlvo = mes (AAAA-MM) usado em "vence no mes".
+export function totaisFinanceiro(itens, ymAlvo) {
+  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, liquidoAposIR: 0, atrasado: 0, venceNoMes: 0 };
+  for (const i of itens) {
+    if (i.recebido) t.recebido += i.bruto; else {
+      t.aReceber += i.bruto;
+      if (i.atrasado) t.atrasado += i.bruto;
+      if (i.vencimento && i.vencimento.slice(0, 7) === ymAlvo) t.venceNoMes += i.bruto;
+    }
+    if (i.temBonif) { if (i.bonifPaga) t.pago += i.bonificacao; else t.aPagar += i.bonificacao; }
+    t.bruto += i.bruto; t.ir += i.ir; t.liquidoAposIR += i.liquidoAposIR;
+  }
+  return t;
 }
 
 // Relatorio financeiro agrupado por 'cliente' ou 'parceiro'. filtro (opcional) = nome exato do grupo.

@@ -350,6 +350,7 @@ function layout(title, body, externo = false) {
     .filtros { display:grid; grid-template-columns:minmax(220px,2fr) repeat(3,minmax(150px,1fr)) auto; gap:12px; align-items:end; margin:0 0 16px; padding:14px 16px; background:#f8f9fb; border:1px solid var(--linha); border-radius:13px; }
     .filtros label { margin:0 0 5px; }
     .filtro-acoes { display:flex; gap:8px; }
+    .aviso-filtro { margin:0 0 12px; padding:9px 14px; background:#fffbeb; border:1px solid #f1d98a; border-radius:10px; font-size:14px; color:#6b5200; }
     .filtros-6 { grid-template-columns:minmax(220px,2fr) repeat(5,minmax(130px,1fr)) auto; }
     @media (max-width:1700px) { .filtros-6 { grid-template-columns:repeat(3,1fr); } .filtros-6 .filtro-busca, .filtros-6 .filtro-acoes { grid-column:1 / -1; } }
     @media (max-width:1000px) { .filtros { grid-template-columns:1fr 1fr; } .filtro-busca { grid-column:1 / -1; } .filtro-acoes { grid-column:1 / -1; } }
@@ -1301,7 +1302,7 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
         <div><label>Vencimento (mês)</label><input type="month" name="mes" value="${esc(f.mes || '')}" onchange="this.form.submit()"></div>
         <div class="filtro-acoes"><button type="submit">Filtrar</button>${temFiltro ? '<a class="btn btn-sec" href="/financeiro">Limpar filtros</a>' : ''}</div>
       </form>
-      ${temFiltro ? `<p class="muted"><strong>${fl.qtd}</strong> de ${opcoes.total || 0} cotações · Faturamento bruto <strong>${fmtMoeda(fl.bruto)}</strong> · A receber <strong>${fmtMoeda(fl.aReceber)}</strong> · Recebido <strong>${fmtMoeda(fl.recebido)}</strong></p>` : ''}`;
+      ${temFiltro ? `<p class="muted"><strong>${fl.qtd}</strong> de ${opcoes.total || 0} cotações</p>` : ''}`;
 
   const linhas = itens.map((c) => {
     const bonifCel = c.temBonif ? fmtMoeda(c.bonificacao) : '<span class="muted">—</span>';
@@ -1348,6 +1349,7 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
     <h1>💳 Financeiro</h1>
     ${abasFinanceiro('receber')}
     ${msg ? `<div class="ok">${msg}</div><br>` : ''}
+    ${temFiltro ? '<p class="aviso-filtro">🔎 Os valores abaixo mostram <strong>só o que está filtrado</strong>. <a href="/financeiro">Ver o geral</a></p>' : ''}
     <div class="kpis">
       <div class="kpi roxo"><div class="n">${fmtMoeda(totais.bruto)}</div><div class="l">Faturamento bruto</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.ir)}</div><div class="l">Imposto de renda (10% do bruto)</div></div>
@@ -1357,7 +1359,7 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
     <div class="kpis">
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.aReceber)}</div><div class="l">A receber</div></div>
       <div class="kpi verd"><div class="n">${fmtMoeda(totais.recebido)}</div><div class="l">Já recebido</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(totais.venceNoMes)}</div><div class="l">Vence neste mês (dia 10)</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(totais.venceNoMes)}</div><div class="l">${temFiltro && f.mes ? `Vence em ${esc(f.mes.slice(5, 7) + '/' + f.mes.slice(0, 4))} (dia 10)` : 'Vence neste mês (dia 10)'}</div></div>
       <div class="kpi roxo"><div class="n">${fmtMoeda(totais.atrasado)}</div><div class="l">Atrasado</div></div>
     </div>
     <br>
@@ -1378,7 +1380,7 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
 // ---------------- CONTAS A PAGAR (despesas da empresa - so ADM) ----------------
 export const FORMAS_PAGAMENTO_VIEW = ['Pix', 'Boleto', 'Transferência (TED/DOC)', 'Cartão de crédito', 'Débito automático', 'Dinheiro', 'Outro'];
 const CATEGORIAS_DESPESA = ['Alvará / Taxas', 'Internet / Telefone', 'Aluguel', 'Salários / Encargos', 'Impostos', 'Contador', 'Sistemas / Software', 'Marketing', 'Outros'];
-export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes', hoje, msg, profits = [], profitTotais = { aPagar: 0, pago: 0 } }) {
+export function paginaContasPagar({ lista, resumo, situacao, mes, busca = '', visao = 'mes', hoje, msg, profits = [], profitTotais = { aPagar: 0, pago: 0 } }) {
   // Uma linha de conta (parcela ou conta unica). gk = chave do grupo (parcelas ficam escondidas ate expandir).
   const linhaConta = (d, gk) => {
     const paga = Boolean(d.pagoDia);
@@ -1498,7 +1500,7 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
   const contar = (st) => lista.filter((d) => statusDe(d) === st);
   const soma = (arr) => arr.reduce((a, d) => a + Number(d.valor), 0);
   const [cPagas, cVenc, cAbertas] = [contar('paga'), contar('vencida'), contar('aberta')];
-  const qs = (extra) => '?' + new URLSearchParams({ ...(situacao !== 'todas' ? { situacao } : {}), ...(mes ? { mes } : {}), ...extra }).toString();
+  const qs = (extra) => '?' + new URLSearchParams({ ...(situacao !== 'todas' ? { situacao } : {}), ...(mes ? { mes } : {}), ...(busca ? { q: busca } : {}), ...extra }).toString();
   const matriz = lista.length ? `
       <div class="mx-resumo">
         <div class="mx-chip vencida"><b>${cVenc.length}</b><span>Vencidas</span><i>${fmtMoeda(soma(cVenc))}</i></div>
@@ -1615,13 +1617,14 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
     <h1>💳 Financeiro</h1>
     ${abasFinanceiro('pagar')}
     ${msg ? `<div class="ok">${msg}</div><br>` : ''}
+    ${resumo.filtrado ? '<p class="aviso-filtro">🔎 Os valores abaixo mostram <strong>só o que está filtrado</strong>. <a href="/financeiro/contas">Ver o geral</a></p>' : ''}
     <div class="kpis">
-      <div class="kpi verd"><div class="n">${fmtMoeda(resumo.aReceber)}</div><div class="l">Já recebido</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(resumo.despesasMes)}</div><div class="l">A pagar em ${esc(resumo.mesRotulo)}: contas da empresa</div></div>
-      <div class="kpi amar"><div class="n">${fmtMoeda(resumo.profitParceiros)}</div><div class="l">A pagar: profit dos parceiros</div></div>
-      <div class="kpi ${resumo.saldo >= 0 ? 'verd' : 'amar'}"><div class="n" style="${resumo.saldo < 0 ? 'color:#b91c1c' : ''}">${fmtMoeda(resumo.saldo)}</div><div class="l">Saldo de ${esc(resumo.mesRotulo)} (já recebido − contas − profit)</div></div>
+      <div class="kpi verd"><div class="n">${fmtMoeda(resumo.aReceber)}</div><div class="l">Já recebido${resumo.filtrado && resumo.rotuloFiltro ? ' em ' + esc(resumo.rotuloFiltro) : ''}</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(resumo.despesasMes)}</div><div class="l">${resumo.filtrado ? 'A pagar (filtro): contas da empresa' : `A pagar em ${esc(resumo.mesRotulo)}: contas da empresa`}</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(resumo.profitParceiros)}</div><div class="l">A pagar: profit dos parceiros${resumo.filtrado && resumo.rotuloFiltro ? ' (fechados em ' + esc(resumo.rotuloFiltro) + ')' : ''}</div></div>
+      <div class="kpi ${resumo.saldo >= 0 ? 'verd' : 'amar'}"><div class="n" style="${resumo.saldo < 0 ? 'color:#b91c1c' : ''}">${fmtMoeda(resumo.saldo)}</div><div class="l">${resumo.filtrado ? 'Saldo do filtro' : `Saldo de ${esc(resumo.mesRotulo)}`} (já recebido − contas − profit)</div></div>
     </div>
-    <p class="muted" style="margin-top:8px">${resumo.qtdVencidas > 0 ? `⚠ <strong>${resumo.qtdVencidas} conta(s) vencida(s)</strong> somando ${fmtMoeda(resumo.vencidas)}. ` : ''}Pago neste mês: ${fmtMoeda(resumo.pagasMes)}. ${resumo.despesasProximos > 0 ? `Contas de meses seguintes (fora do saldo): ${fmtMoeda(resumo.despesasProximos)}. ` : ''}O já recebido é o faturamento bruto das cotações que você marcou como recebidas (o mesmo valor da aba Contas a receber). O saldo desconta dele as contas da empresa que vencem até o fim do mês (inclui as atrasadas) e o profit dos parceiros ainda não pago.</p>
+    <p class="muted" style="margin-top:8px">${resumo.filtrado ? `Pago no filtro: ${fmtMoeda(resumo.pagasFiltro)}. ` : ''}${resumo.qtdVencidas > 0 ? `⚠ <strong>${resumo.qtdVencidas} conta(s) vencida(s)</strong> somando ${fmtMoeda(resumo.vencidas)}. ` : ''}${resumo.filtrado ? '' : `Pago neste mês: ${fmtMoeda(resumo.pagasMes)}.`} ${!resumo.filtrado && resumo.despesasProximos > 0 ? `Contas de meses seguintes (fora do saldo): ${fmtMoeda(resumo.despesasProximos)}. ` : ''}O já recebido é o faturamento bruto das cotações que você marcou como recebidas (o mesmo valor da aba Contas a receber). O saldo desconta dele as contas da empresa que vencem até o fim do mês (inclui as atrasadas) e o profit dos parceiros ainda não pago.</p>
     <br>
     <div class="card">
       <h2>➕ Nova conta a pagar</h2>
@@ -1650,6 +1653,7 @@ export function paginaContasPagar({ lista, resumo, situacao, mes, visao = 'mes',
       </div>
       <form method="get" action="/financeiro/contas" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0 0 14px">
         <input type="hidden" name="visao" value="${visao}">
+        <div><label style="margin:0 0 2px">Buscar</label><input type="search" name="q" value="${esc(busca)}" placeholder="Conta, categoria ou forma" style="padding:6px;min-width:200px"></div>
         <div><label style="margin:0 0 2px">Situação</label><select name="situacao" style="padding:6px">${opt('todas', 'Todas')}${opt('aberto', 'Em aberto')}${opt('pago', 'Pagas')}</select></div>
         <div><label style="margin:0 0 2px">Mês de vencimento</label><input type="month" name="mes" value="${esc(mes)}" style="padding:6px"></div>
         <button type="submit" style="padding:7px 14px;font-size:13px">Filtrar</button>
