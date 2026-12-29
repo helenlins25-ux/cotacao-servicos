@@ -3,7 +3,7 @@
 > Documento para uma **nova sessão/conta da Kiro** assumir o projeto sem perder contexto.
 > **Não contém senhas nem chaves.** Os valores secretos ficam apenas nas variáveis de ambiente do Render
 > (e no painel do Supabase/Brevo). Nunca grave segredos neste repositório.
-> Atualizado no commit `7fd5044` (02/12/2026).
+> Atualizado no commit `29a9cf8` (após os PRs #1 a #20).
 
 ---
 
@@ -20,8 +20,12 @@ Se não conseguir clonar, me avise: significa que o GitHub ainda não está cone
 Regras de trabalho:
 - Responda sempre em português do Brasil, em linguagem simples (a usuária não é desenvolvedora).
 - Em pedidos ambíguos, confirme as decisões antes de construir; em pedidos claros, implemente.
-- Teste localmente antes de dizer que está pronto, faça commit e push na main e avise o que ela
-  precisa conferir no Render (aguardar o deploy e dar Ctrl+Shift+R).
+- Fluxo de entrega: trabalhe numa branch nova (`feature/...`), teste localmente (`npm test` + navegador
+  headless quando for tela), faça commit, push e abra um Pull Request (`gh api repos/.../pulls`; os
+  subcomandos `gh pr` NÃO funcionam no sandbox). Explique em linguagem simples o que mudou e pergunte
+  "posso publicar?". Só depois do "pode fazer" dela, faça o merge (`gh api .../pulls/N/merge -X PUT
+  -f merge_method=merge`) e avise o que conferir no Render (aguardar ficar Live e dar Ctrl+Shift+R).
+- Quando o pedido for mudar muitos arquivos, mostre antes a lista de arquivos que vai alterar.
 - Nunca coloque senhas/chaves no código ou no GitHub. Se ela colar uma credencial no chat,
   avise que vale trocá-la depois.
 - Dados financeiros, de leads e de contas da empresa NUNCA podem aparecer para o parceiro nem para o cliente.
@@ -76,6 +80,7 @@ src/indicadores.js       cálculo da aba Financeiro > Indicadores (função pura
 src/leads.js             etapas do funil, origens, painel de Leads, indicadores do vínculo Lead×Cotação
 src/cnpj.js              validação (numérico e alfanumérico) e consulta de CNPJ com 3 fontes e diagnóstico
 src/views.js             TODAS as telas (HTML em template string), menu lateral, CSS
+src/telaLogin.html       tela de login institucional (mapa animado); lida por views.paginaLogin()
 src/auth.js              hash de senha (scrypt), sessões em memória, cookies
 src/mailer.js            envio: mock | brevo (API) | smtp
 src/importacao.js       leitura/validação do CSV histórico, datas Excel, percentuais e mapa Cliente×Comercial
@@ -94,6 +99,7 @@ public/logo.png          logo oficial · public/sw.js  service worker (PWA)
 
 **Rotas internas (exigem login):** `/`, `/cotacoes`, `/cotacoes/nova` (aceita `?lead=` e `?solicitacao=`), `/cotacoes/:id` (+ `/financeiro`, `/comissao`, `/lembrete`, `/quimico`, `/lead`, `/notificar`, `/relatorio`), `/parceiros`, `/solicitacoes`, `/solicitacoes/:id`, `/financeiro`, `/financeiro/indicadores`, `/financeiro/relatorio` e `.csv`, `/leads`, `/leads/painel`, `/leads/novo`, `/leads/:id`, `/minha-senha`, `/api/atualizacao`, `/api/cnpj`.
 **Só ADM:** `/usuarios`, `/financeiro/contas` (+ `/profit/:id`, `/:id/pagar`, `/:id/excluir`), `/admin/dados`, `/admin/backup.json`, `/admin/importar` (+ `/previsualizar`, `/confirmar`), `/api/cnpj/diagnostico`.
+**Rotas novas desta fase:** `POST /preferencias/colunas` (colunas escolhidas por usuário), `POST /cotacoes/:id/editar` (editar dados da cotação), `/financeiro/contas/:id/editar` (editar conta a pagar), `/parceiros/:id/email`. `POST /login` e `POST /esqueci-senha` respondem JSON quando o cabeçalho `Accept: application/json` é enviado (usado pela tela de login nova); sem isso mantêm os redirecionamentos de sempre.
 **Rotas públicas (sem login):** `/responder/:token`, `/veiculo/:token` (+ `/andamento`, `/documentos`), `/solicitar` (+ `/solicitar/ok/:protocolo`), `/esqueci-senha`, `/redefinir-senha/:token`, `/login`, `/static/*`, `/manifest.webmanifest`, `/sw.js`, `/api/tarefas?chave=` (exige `CRON_SECRET`).
 
 ---
@@ -145,6 +151,19 @@ public/logo.png          logo oficial · public/sw.js  service worker (PWA)
 **Administração (só ADM)**
 - **Importar histórico** (`/admin/importar`): recebe CSV UTF-8 do "Controle Stractton" (vírgula, ponto e vírgula ou tabulação), mostra prévia sem gravar, converte datas numéricas do Excel e valores brasileiros, usa o Comercial informado em cada linha (Carlos Costa→Carlos, Everton Prazeres→Everton, Tiago Santana→Tiago), cria leads/parceiros sem duplicar operações e mantém canceladas fora do faturamento. Preserva Valor Frete, frete sem Profit (base dos 2%), valor após 2%, Profit total, Profit Stractton e Profit do parceiro. Exige backup, digitar `IMPORTAR` e senha. Parceiros novos entram sem e-mail e ficam bloqueados para convites até o e-mail ser preenchido. A mesma planilha também pode trazer a tabela **"Financeiro Stractton - 2026"** (contas a pagar da empresa, meses em colunas): cada mês com valor vira uma conta em Financeiro > Contas a pagar (chave estável em `despesas.chave_importacao`, reenviar não duplica; só acrescenta pagamento, nunca desfaz). O ADM escolhe a data "marcar como pagas até" (sugestão: fim do mês passado); observação com "quitado" entra como paga. Os quadros-resumo continuam sem importar. Linhas "Pago" marcam o recebimento; como o pagamento do Profit do parceiro não foi confirmado, ele fica pendente.
 - **Limpar dados** (`/admin/dados`): baixa **backup JSON** (sem senhas) e apaga por grupo (cotações+solicitações, leads+contatos, contas a pagar, parceiros opcional) exigindo digitar `LIMPAR` + senha. **Usuários nunca são apagados**; parceiros só junto com as cotações; numeração recomeça do #1; arquivos do Storage **não** são apagados.
+
+---
+
+## 5B. Regras e telas criadas depois (PRs #9 a #20)
+
+- **Faturamento (PR #18):** novas cotações = 2% × (valor total do frete − Profit Stractton) + Profit Stractton (`baseFreteDe()` em `negocio.js`). **Histórico importado (`registro_historico='sim'`) não desconta o profit de novo**, pois o "frete sem Profit" da planilha já vem sem ele. Cotações novas já fechadas passaram a ser recalculadas.
+- **Lista de Cotações (PRs #14 a #17):** coluna **Cliente** (empresa do lead; sem lead = "Cotação avulsa"); filtros Buscar / Cliente / Situação / Comercial (selects enviam sozinhos), contador "N de M" e "Limpar filtros". Botão **Colunas**: cada usuário escolhe quais colunas ver, salvo em `usuarios.preferencias` (JSON), sem afetar os outros. Colunas: Cliente, Trajeto, Comercial, Respostas, Prazo de resposta, Coleta prevista, Entrega prevista ("A combinar" se vazia), Status, Veículo, Faturamento, Pendências. A coluna `#` é fixa. "Prazo de resposta" = limite para os parceiros enviarem proposta.
+- **Editar cotação (PR #19):** botão "Editar dados da cotação" no detalhe (origem, destino, produto, veículo, comercial, peso, volume, valor, datas, prazo, observações, químico). Parceiros já convidados não são avisados; mudar o prazo de cotação já fechada não a reabre.
+- **Contas a pagar (PRs #9 a #12):** importação da tabela "Financeiro Stractton - 2026" (meses em colunas); tela padrão **"Por mês"** (linhas = conta, colunas = meses, clique no valor abre janela para pagar/desfazer/editar/excluir) e visão "Lista" agrupada por nome. Cada conta tem forma de pagamento e dados bancários/Pix (`despesas.forma_pagamento`, `dados_pagamento`). Conta editada manualmente fica `editado_manual='sim'` e a reimportação não a sobrescreve.
+- **Botão Voltar (PR #13):** na barra superior, usa `history.back()` com plano B para a página inicial; some em `/` e `/leads/painel`.
+- **Desempenho (PR #8):** consultas em lote (`convites.todos()`), gzip nas páginas e fonte sem bloquear o carregamento. Evite consultas dentro de laço (N+1).
+- **Login novo (PR #20):** `src/telaLogin.html` (página própria, fundo escuro, mapa do Brasil animado, símbolo e nome Stractton). A senha só é validada no servidor, não vai para log/localStorage; erros e "senha alterada" chegam por `?erro=1` / `?senha=ok`. As telas "Esqueci minha senha" e "Nova senha" ainda usam o visual antigo (`telaAuth()`); pode-se refazê-las no mesmo estilo. Não há limite de tentativas no `POST /login` (só na recuperação de senha): oferecer.
+- **Testes automáticos:** `npm test` (27 testes: importação, faturamento, login).
 
 ---
 
@@ -205,32 +224,28 @@ Armadilhas já encontradas:
 - Em template strings JS: **não** coloque comentário SQL `--` fora da crase; regex em `<script>` dentro de template precisa de **`\\d`** (barra dupla), senão dá erro de "octal escape". Ao escrever código por script Python, cuide dos escapes.
 - Migrações novas: `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` (ou `CREATE TABLE IF NOT EXISTS`) em `inicializarBanco()`; bancos existentes não podem perder dados.
 - Não dispare numa mesma chamada uma edição de arquivo e o `git commit` dela.
+- **Nunca use `pkill -f`** (mata o próprio shell): encerre o node pelo PID e o Chrome com `pkill chrome-headless`. Testes com Chrome podem travar: use `timeout` e rode servidor + Chrome num mesmo comando com limpeza no final. Salve capturas em `/projects/sandbox/.kiro/artifacts/screenshots/`, nunca dentro do repositório.
 - **Capturas de tela / teste de JavaScript no navegador:** Chrome em `/inner_container/opt/playwright/chromium_headless_shell-1232/chrome-headless-shell-linux64/chrome-headless-shell` (`--no-sandbox --disable-breakpad --disable-gpu`). Para páginas autenticadas, use `--remote-debugging-port=9333` e o protocolo DevTools via `WebSocket` do Node 22 (definir cookie `sid`, navegar, `Runtime.evaluate`, `Page.captureScreenshot`). **O Chrome do sandbox não tem fonte de emoji** (ícones somem nas capturas, mas aparecem no navegador real) e a logo aparece quebrada em HTML aberto como arquivo.
 - Respostas do `/api/atualizacao` e outras mudam a cada dado novo; testes que comparam saída devem usar dados fixos.
 
 ---
 
-## 9. Estado atual (último commit: `7fd5044`)
+## 9. Estado atual (último commit: `29a9cf8`; PRs #1 a #20 mesclados na main)
 
-**Entregue e testado localmente (todos já no GitHub até `7fd5044`; entregas seguintes incluem o importador histórico e o novo layout tecnológico):** cotações completas, e-mail via Brevo, fechamento automático, notificação de resultado, veículo/motorista, produto químico com CNH+MOPP, coleta/entrega com anexo, **lembrete de coleta**, coluna **Pendências**, **auto-atualização das telas**, Financeiro (IR 10%, relatórios por cliente/parceiro + CSV, Contas a pagar com parcelas recolhíveis, Profit dos parceiros, Indicadores), módulo Leads, vínculo Lead×Cotação, **busca por CNPJ**, **solicitação de cotação pelo cliente**, **esqueci/trocar senha**, **limpeza de dados com backup**, **importação administrativa do histórico por CSV**, menu lateral compacto e responsivo + PWA, estabilidade (app sobe mesmo com banco fora, 503 claro, reconexão).
+**Entregue:** tudo da lista anterior (cotações, e-mail Brevo, fechamento automático, veículo/motorista, produto químico, lembrete de coleta, Pendências, auto-atualização, Financeiro com IR, relatórios, Contas a pagar, Indicadores, Leads, CNPJ, solicitação pelo cliente, senhas, limpeza com backup) **mais**: importação do histórico por CSV (`/admin/importar`) com todas as colunas financeiras; novo layout premium (menu lateral recolhível, menu do usuário recolhível, ícones SVG); correção de lentidão; contas a pagar (importação, matriz por mês, forma de pagamento, edição); botão Voltar; lista de cotações com Cliente, filtros e colunas personalizáveis; nova base dos 2%; edição de cotação; tela de login institucional.
 
-**Não confirmado em produção (o sandbox não alcança os serviços):** envio real de e-mails (lembrete, solicitação, redefinição de senha), consulta real de CNPJ (a primeira tentativa em produção falhou com BrasilAPI; foi adicionado fallback e diagnóstico — **perguntar se agora funciona**; se não, pedir o JSON de `/api/cnpj/diagnostico`), upload real de CNH/MOPP, despertador do Render (`CRON_SECRET`).
+**Problemas operacionais já vistos (não são bugs do código):** projeto do Supabase **pausado** ("Restore project"); erro `tenant/user postgres.<ref> not found` = `DATABASE_URL` com a string errada (usar Transaction pooler, porta 6543, copiada do painel do Supabase). Link do sistema: https://cotacao-servicos.onrender.com
 
-**Pedido recente da usuária:** limpar os dados de teste para começar a usar. A ferramenta `/admin/dados` foi criada; **não sabemos se ela já executou a limpeza**.
+**Não confirmado em produção:** envio real de e-mails, consulta real de CNPJ, upload de CNH/MOPP, despertador do Render (`CRON_SECRET` + cron-job.org em `/api/tarefas?chave=`). **Perguntar à usuária o que já foi feito.** Também confirmar se ela já importou todos os CSVs e se limpou os dados de teste.
 
 **Pendências / ideias não feitas:**
-- Trocar credenciais que foram coladas no chat durante o desenvolvimento: senha do banco, senha do ADM, chave do Brevo, secret key do Supabase.
-- **Bucket privado + link temporário** para CNH/MOPP (hoje o bucket é público; só o nome aleatório protege).
-- Possíveis ajustes financeiros em aberto: IR no "Já recebido" do saldo; subtrair todo profit (pago ou não) no saldo; Dashboard (`/`) usar o líquido com IR; lançar "outros custos" por cotação (foi pedido e revertido: o certo é Contas a pagar da empresa).
-- Editar conta a pagar já lançada (hoje só excluir e relançar); lançamentos de profit com data de vencimento.
-- Botões Aceitar/Recusar proposta (decidir se o faturamento conta só o "aceito").
-- Aviso por e-mail quando o parceiro marcar coleta/entrega; e-mail diário de follow-up de leads.
-- Coluna "Lead de origem" na lista de cotações; abrir o sistema direto no Painel de Leads (hoje `/` é o Dashboard de Cotação).
-- Consulta de CNPJ também no formulário público `/solicitar` (com rate limit).
-- Autenticar o domínio no Brevo (DKIM/DMARC); avaliar planos pagos (Render ~US$7/mês evita hibernar; Supabase Pro evita pausa).
-- Documento de proposta comercial para a Stractton (funcionalidades + custos).
-- Sessões em memória: se algum dia houver mais de uma instância, mover para o banco.
-- Verificar se o projeto do Supabase não está **pausado** ("Restore project") e, em caso de "Instance failed" no Render, ler os Logs (`[DB] Banco indisponivel` / `[ERRO]`).
+- Trocar credenciais coladas no chat em algum momento (senha do banco, do ADM, chave Brevo, secret key do Supabase).
+- Limite de tentativas no login; refazer "Esqueci minha senha" e "Nova senha" no estilo do login novo.
+- Colunas personalizáveis também em Leads, Financeiro e Parceiros; editar conta a pagar também na visão "Lista"; avisar quando o CSV não trouxer a tabela de contas.
+- Dados de Pix/banco dos parceiros; despachante/cron-job.org.
+- Bucket privado + link temporário para CNH/MOPP; IR no "Já recebido" do saldo; Dashboard (`/`) com líquido incluindo IR; botões Aceitar/Recusar proposta; e-mail quando o parceiro marcar coleta/entrega; e-mail diário de follow-up de leads.
+- Autenticar o domínio no Brevo (DKIM/DMARC); planos pagos (Render evita hibernar; Supabase Pro evita pausa).
+- Sessões em memória: se houver mais de uma instância, mover para o banco.
 
 ---
 
@@ -240,6 +255,6 @@ Armadilhas já encontradas:
 - Ela decide por **respostas curtas** ("pode seguir", "opção A"): ofereça uma recomendação clara e liste só as decisões que realmente mudam o resultado.
 - Os pedidos costumam ser curtos; quando houver mais de uma leitura possível, **implemente a mais provável, diga qual escolheu e como mudar**.
 - Identidade visual: **dourado e preto**, estilo tecnológico Stractton (logo em `public/logo.png`), com menu escuro minimizável no computador (preferência salva no navegador). As opções de Administração/conta ficam recolhidas e abrem ao clicar no cartão com o nome do usuário. Cartões claros, detalhes dourados e layout responsivo.
-- Sistema visual único no `<style>` de `layout()` em `views.js` (variáveis CSS no `:root`, fonte Inter). Ícones são SVG de linha no objeto `ICONES` (use `ic('nome')`); emojis no início de `<h1>`/`<h2>` são removidos automaticamente por `limparTitulos()`. Botões: padrão escuro, `btn-ouro` (ação principal), `btn-sec` (secundário), `btn-sm`. Barra superior no computador mostra trilha da página, data de Brasília e atalho "Nova cotação"/"Novo lead". Login e telas de senha usam `telaAuth()` com `layout(..., 'auth')` (tela dividida com painel da marca).
+- Sistema visual único no `<style>` de `layout()` em `views.js` (variáveis CSS no `:root`, fonte Inter). Ícones são SVG de linha no objeto `ICONES` (use `ic('nome')`); emojis no início de `<h1>`/`<h2>` são removidos automaticamente por `limparTitulos()`. Botões: padrão escuro, `btn-ouro` (ação principal), `btn-sec` (secundário), `btn-sm`. Barra superior no computador mostra trilha da página, data de Brasília e atalho "Nova cotação"/"Novo lead". O login usa `src/telaLogin.html`; as telas de senha (esqueci/nova) usam `telaAuth()` com `layout(..., 'auth')`.
 - Sempre dizer **o que ela precisa fazer** (ex.: "aguarde o deploy e dê Ctrl+Shift+R") e **o que não foi possível verificar**.
 - Ela confunde endereços de exemplo com reais: ao citar URLs, oriente a **copiar o link pronto de dentro do sistema** (ex.: menu Solicitações) em vez de usar placeholders como `seu-app.onrender.com`.
