@@ -56,3 +56,11 @@ test('bruto − IR − profit do parceiro = líquido nos totais', () => {
   assert.equal(t.profitParceiro, 300);
   assert.equal(t.bruto - t.ir - t.profitParceiro, t.liquidoAposIR);
 });
+
+test('operação lançada no sistema: % sobre (frete − Profit Stractton) + Profit Stractton', () => {
+  const c = { fechado_em: '2026-05-05T12:00:00.000Z', valor_fechado: 4100, comissao_variavel: 300, registro_historico: 'sim', lancamento_manual: 'sim', percentual_faturamento: 0.02 };
+  assert.equal(baseFreteDe(c), 3800);
+  assert.equal(faturamentoDe(c), 376);
+  // histórico importado da planilha continua sem descontar de novo
+  assert.equal(baseFreteDe({ ...c, lancamento_manual: null }), 4100);
+});

@@ -15,6 +15,7 @@ import * as auth from './auth.js';
 import * as storage from './storage.js';
 import * as cnpjMod from './cnpj.js';
 import * as indicadoresMod from './indicadores.js';
+import { lerLinhasPlanilha, COLUNAS_LOTE } from './lote.js';
 import { analisarControleStractton, analisarContasAPagar, MAPEAMENTO_CLIENTES, normalizarTexto, baseIdentidadeHistorica } from './importacao.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -396,6 +397,140 @@ const colunasOcultasDe = async (usuarioId, tabela) => {
   const salvo = (await usuarios.preferencias(usuarioId))[`colunas_${tabela}`];
   return Array.isArray(salvo) ? salvo : (COLUNAS_PADRAO_OCULTAS[tabela] || []);
 };
+
+
+// ---- Lancamento de operacoes direto no sistema (substitui a planilha) ----
+const SITUACOES_OPERACAO = {
+  pago: { rotulo: 'Pago', recebido: true },
+  a_receber: { rotulo: 'A receber', recebido: false },
+  falta_pagamento: { rotulo: 'Falta de pagamento', recebido: false },
+  cancelada: { rotulo: 'cancelada', recebido: false, cancelada: true },
+};
+// aceita "4100", "4.100,50", "R$ 4.100,50" e "4100.50"
+function lerDinheiro(v) {
+  let t = String(v ?? '').replace(/R\$/gi, '').replace(/\s/g, '');
+  if (!t) return null;
+  if (t.includes(',')) t = t.split('.').join('').replace(',', '.');
+  const n = Number(t);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+const juntaLocal = (cidade, uf) => { const c = textoCurto(cidade, 100); const u = textoCurto(uf, 2).toUpperCase(); return c && u ? `${c} - ${u}` : c; };
+const separaLocal = (txt) => { const m = String(txt || '').match(/^(.*?)\s*-\s*([A-Za-z]{2})$/); return m ? { cidade: m[1], uf: m[2].toUpperCase() } : { cidade: String(txt || ''), uf: '' }; };
+
+// Valida o formulario. Devolve { erro } ou { dados }.
+function lerFormOperacao(b) {
+  const dia = /^\d{4}-\d{2}-\d{2}$/.test(String(b.data || '')) ? b.data : '';
+  const cliente = textoCurto(b.cliente, 150), parceiro = textoCurto(b.parceiro, 150);
+  const origem = juntaLocal(b.origem, b.uf_origem), destino = juntaLocal(b.destino, b.uf_destino);
+  const sit = SITUACOES_OPERACAO[b.situacao];
+  const cancelada = Boolean(sit?.cancelada);
+  const frete = lerDinheiro(b.valor_frete), profitS = lerDinheiro(b.profit_stractton) ?? 0, profitP = lerDinheiro(b.profit_parceiro) ?? 0;
+  const percTxt = String(b.percentual ?? '').replace(',', '.').trim();
+  const perc = percTxt === '' ? 2 : Number(percTxt);
+  if (!dia) return { erro: 'Informe a data da operação.' };
+  if (!cliente) return { erro: 'Informe o cliente.' };
+  if (!negocio.COMERCIAIS.includes(b.comercial)) return { erro: 'Selecione o comercial.' };
+  if (!parceiro) return { erro: 'Informe o parceiro.' };
+  if (!textoCurto(b.origem, 100) || !textoCurto(b.destino, 100)) return { erro: 'Informe a origem e o destino.' };
+  if (!sit) return { erro: 'Selecione a situação.' };
+  if (!cancelada && (frete == null || Number.isNaN(frete) || frete <= 0)) return { erro: 'Informe o valor do frete (maior que zero).' };
+  if ([profitS, profitP].some((x) => Number.isNaN(x) || x < 0)) return { erro: 'Os profits devem ser números positivos ou zero.' };
+  if (!Number.isFinite(perc) || perc < 0 || perc > 100) return { erro: 'O percentual deve estar entre 0 e 100.' };
+  if (!cancelada && profitS > frete) return { erro: 'O Profit Stractton não pode ser maior que o valor do frete.' };
+  const recebidoEm = /^\d{4}-\d{2}-\d{2}$/.test(String(b.recebido_em || '')) ? b.recebido_em : dia;
+  return { dados: {
+    data: dia, cliente, parceiro, comercial: b.comercial, origem, destino,
+    servico: textoCurto(b.servico, 80), veiculo: textoCurto(b.veiculo, 80),
+    valorFrete: cancelada ? null : frete, percentual: perc / 100, profitStractton: cancelada ? 0 : profitS, profitParceiro: cancelada ? 0 : profitP,
+    situacaoRotulo: sit.rotulo, cancelada, recebido: Boolean(sit.recebido), recebidoEm,
+    observacoes: String(b.observacoes || '').trim().slice(0, 600),
+  } };
+}
+// Acha (ou cria) o cliente e o parceiro digitados no formulario.
+async function resolverClienteEParceiro(d) {
+  const ln = normalizarTexto(d.cliente);
+  let lead = (await leads.listar()).find((l) => normalizarTexto(l.empresa) === ln);
+  if (!lead) lead = await leads.criar({ empresa: d.cliente, comercial: d.comercial, etapa: 'ganho', origem: 'Outro', observacoes: 'Cliente criado automaticamente pelo lançamento de operação.' });
+  const pn = normalizarTexto(d.parceiro);
+  let parceiro = (await parceiros.listar()).find((p) => normalizarTexto(p.nome) === pn);
+  // e-mail vazio de proposito: o parceiro so precisa de e-mail para receber cotacoes
+  if (!parceiro) parceiro = await parceiros.criar(d.parceiro, '');
+  return { lead, parceiro };
+}
+const linkOperacaoSeguinte = (d, id) => '/operacoes/nova?' + new URLSearchParams({
+  ok: String(id), data: d.data, cliente: d.cliente, comercial: d.comercial, parceiro: d.parceiro,
+  origem: separaLocal(d.origem).cidade, uf_origem: separaLocal(d.origem).uf, servico: d.servico, veiculo: d.veiculo,
+  situacao: d.cancelada ? 'cancelada' : (d.recebido ? 'pago' : (d.situacaoRotulo === 'Falta de pagamento' ? 'falta_pagamento' : 'a_receber')),
+}).toString();
+async function opcoesOperacao() {
+  const [ls, ps, todas] = await Promise.all([leads.listar(), parceiros.listar(), cotacoes.listar()]);
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  return {
+    clientes: uniq(ls.map((l) => l.empresa)), parceiros: uniq(ps.map((p) => p.nome)),
+    servicos: uniq(['Transporte', 'Cabotagem', 'Aéreo', ...todas.map((c) => c.produto)]).slice(0, 40),
+    veiculos: uniq(['Carreta Sider', 'Carreta Baú', 'Truck sider', 'Bitruck', 'CNTR', 'Navio', 'Avião', ...todas.map((c) => c.tipo_veiculo)]).slice(0, 40),
+  };
+}
+async function operacaoDuplicada(d, lead, parceiro, ignorarId = null) {
+  const todas = await cotacoes.listar();
+  return todas.some((c) => Number(c.id) !== Number(ignorarId) && c.lancamento_manual === 'sim' && diaIso(c.data_coleta) === d.data
+    && Number(c.lead_id) === Number(lead.id) && Number(c.parceiro_vencedor) === Number(parceiro.id)
+    && c.origem === d.origem && c.destino === d.destino && Number(c.valor_fechado ?? 0) === Number(d.valorFrete ?? 0));
+}
+
+
+// ---- Lote: varias operacoes coladas do Excel de uma vez (com previa antes de gravar) ----
+const previasLote = new Map();
+function limparPreviasLote() { const agora = Date.now(); for (const [k, v] of previasLote) if (agora - v.criadaEm > 30 * 60 * 1000) previasLote.delete(k); }
+const chaveOperacao = (d, cliente, parceiro) => [d.data, normalizarTexto(cliente), normalizarTexto(parceiro), normalizarTexto(d.origem), normalizarTexto(d.destino), Number(d.valorFrete ?? 0).toFixed(2)].join('|');
+// Calcula o que o sistema vai registrar (mesma regra do faturamento)
+function calcularOperacao(d) {
+  if (d.cancelada) return { bruto: 0, ir: 0, liquido: 0 };
+  const base = Math.max(0, d.valorFrete - d.profitStractton);
+  const bruto = base * d.percentual + d.profitStractton;
+  const ir = bruto * negocio.PERC_IR;
+  return { bruto, ir, liquido: bruto - ir - d.profitParceiro };
+}
+async function analisarLote(texto) {
+  const linhas = lerLinhasPlanilha(texto, negocio.COMERCIAIS);
+  const [ls, todas] = await Promise.all([leads.listar(), cotacoes.listar()]);
+  const nomeLead = new Map(ls.map((l) => [Number(l.id), l.empresa]));
+  const parcPorId = new Map((await parceiros.listar()).map((p) => [Number(p.id), p.nome]));
+  const existentes = new Map();
+  for (const c of todas.filter((x) => x.lancamento_manual === 'sim')) {
+    const k = chaveOperacao({ data: diaIso(c.data_coleta), origem: c.origem, destino: c.destino, valorFrete: c.valor_fechado }, nomeLead.get(Number(c.lead_id)) || '', parcPorId.get(Number(c.parceiro_vencedor)) || '');
+    existentes.set(k, (existentes.get(k) || 0) + 1);
+  }
+  const consumidos = new Map();
+  return linhas.map((l) => {
+    if (l.erro) return { ...l, estado: 'erro' };
+    const r = lerFormOperacao(l.campos);
+    if (r.erro) return { ...l, estado: 'erro', erro: r.erro };
+    const d = r.dados;
+    const k = chaveOperacao(d, d.cliente, d.parceiro);
+    const usados = consumidos.get(k) || 0;
+    const jaExiste = usados < (existentes.get(k) || 0);
+    consumidos.set(k, usados + 1);
+    return { ...l, dados: d, calc: calcularOperacao(d), estado: jaExiste ? 'duplicada' : 'ok' };
+  });
+}
+async function gravarLote(linhas) {
+  const leadsMap = new Map((await leads.listar()).map((l) => [normalizarTexto(l.empresa), l]));
+  const parcMap = new Map((await parceiros.listar()).map((p) => [normalizarTexto(p.nome), p]));
+  const res = { criadas: 0, falhas: [] };
+  for (const l of linhas) {
+    try {
+      const d = l.dados;
+      let lead = leadsMap.get(normalizarTexto(d.cliente));
+      if (!lead) { lead = await leads.criar({ empresa: d.cliente, comercial: d.comercial, etapa: 'ganho', origem: 'Outro', observacoes: 'Cliente criado automaticamente pelo lançamento de operação.' }); leadsMap.set(normalizarTexto(d.cliente), lead); }
+      let parc = parcMap.get(normalizarTexto(d.parceiro));
+      if (!parc) { parc = await parceiros.criar(d.parceiro, ''); parcMap.set(normalizarTexto(d.parceiro), parc); }
+      await cotacoes.criarLancamento({ ...d, lead_id: lead.id, parceiro_id: parc.id, token: token() });
+      res.criadas++;
+    } catch (e) { res.falhas.push({ n: l.n, erro: e.message }); }
+  }
+  return res;
+}
 
 function querJson(req) {
   return /application\/json/i.test(String(req.headers.accept || ''));
@@ -1659,6 +1794,77 @@ async function handler(req, res) {
       try { ok = await enviarLembreteColeta(req, c); }
       catch (e) { console.error('[LEMBRETE] Falha ao reenviar:', e.message); }
       return redirect(res, `/cotacoes/${c.id}?lembrete=${ok ? 'ok' : 'erro'}`);
+    }
+
+
+
+    // ---- Lancar varias operacoes de uma vez (colar do Excel) ----
+    if (metodo === 'GET' && path === '/operacoes/lote') return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE }));
+    if (metodo === 'POST' && path === '/operacoes/lote/previsualizar') {
+      limparPreviasLote();
+      const b = await lerBody(req);
+      const texto = String(b.texto || '').slice(0, 400000);
+      if (!texto.trim()) return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, erro: 'Cole as linhas copiadas da planilha.' }), 400);
+      const linhas = await analisarLote(texto);
+      if (!linhas.length) return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, texto, erro: 'Não encontrei linhas para ler. Copie as células na planilha (Ctrl+C) e cole aqui.' }), 400);
+      const id = token();
+      previasLote.set(id, { usuarioId: sessao.usuarioId, criadaEm: Date.now(), linhas });
+      return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, texto, previa: { id, linhas } }));
+    }
+    if (metodo === 'POST' && path === '/operacoes/lote/confirmar') {
+      const b = await lerBody(req);
+      const guardada = previasLote.get(String(b.previa || ''));
+      if (!guardada || guardada.usuarioId !== sessao.usuarioId) return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, erro: 'A conferência expirou. Cole as linhas de novo.' }), 410);
+      previasLote.delete(String(b.previa));
+      const aGravar = guardada.linhas.filter((l) => l.estado === 'ok');
+      const resultado = await gravarLote(aGravar);
+      resultado.puladas = guardada.linhas.length - aGravar.length;
+      console.log(`[LOTE] ${sessao.email} lançou ${resultado.criadas} operações (${resultado.puladas} puladas, ${resultado.falhas.length} falhas).`);
+      return html(res, views.paginaLoteOperacoes({ colunas: COLUNAS_LOTE, resultado }));
+    }
+    // ---- Lancar operacao direto no sistema (sem planilha) ----
+    if (metodo === 'GET' && path === '/operacoes/nova') {
+      const q = Object.fromEntries(url.searchParams.entries());
+      return html(res, views.paginaLancarOperacao({ valores: { percentual: '2', situacao: 'pago', ...q }, ok: q.ok ? Number(q.ok) : null, opcoes: await opcoesOperacao() }));
+    }
+    if (metodo === 'POST' && path === '/operacoes') {
+      const b = await lerBody(req);
+      const r = lerFormOperacao(b);
+      const reexibir = async (extra) => html(res, views.paginaLancarOperacao({ valores: b, opcoes: await opcoesOperacao(), ...extra }), 400);
+      if (r.erro) return reexibir({ erro: r.erro });
+      const d = r.dados;
+      const { lead, parceiro } = await resolverClienteEParceiro(d);
+      if (b.forcar !== 'sim' && await operacaoDuplicada(d, lead, parceiro)) return reexibir({ duplicado: true });
+      const c = await cotacoes.criarLancamento({ ...d, lead_id: lead.id, parceiro_id: parceiro.id, token: token() });
+      return redirect(res, linkOperacaoSeguinte(d, c.id));
+    }
+    let mOpEd = path.match(/^\/operacoes\/(\d+)\/editar$/);
+    if (mOpEd) {
+      const c = await cotacoes.obter(mOpEd[1]);
+      if (!c || c.lancamento_manual !== 'sim') return html(res, views.paginaSimples('Não encontrada', 'Só operações lançadas no sistema podem ser editadas aqui. <a href="/cotacoes">Voltar</a>'), 404);
+      const lead = c.lead_id ? await leads.obter(c.lead_id) : null;
+      const parc = c.parceiro_vencedor ? await parceiros.obter(c.parceiro_vencedor) : null;
+      if (metodo === 'GET') {
+        const o = separaLocal(c.origem), de = separaLocal(c.destino);
+        const sit = c.situacao_historica === 'cancelada' ? 'cancelada' : c.recebido_em ? 'pago' : (c.situacao_historica === 'Falta de pagamento' ? 'falta_pagamento' : 'a_receber');
+        const valores = {
+          data: diaIso(c.data_coleta), cliente: lead?.empresa || '', comercial: c.comercial, parceiro: parc?.nome || '',
+          origem: o.cidade, uf_origem: o.uf, destino: de.cidade, uf_destino: de.uf, servico: c.produto || '', veiculo: c.tipo_veiculo || '',
+          valor_frete: c.valor_fechado ?? '', percentual: String(Number((Number(c.percentual_faturamento ?? 0.02) * 100).toFixed(4))),
+          profit_stractton: c.comissao_variavel ?? 0, profit_parceiro: c.bonificacao ?? 0, situacao: sit, recebido_em: diaIso(c.recebido_em), observacoes: c.observacoes || '',
+        };
+        return html(res, views.paginaLancarOperacao({ valores, edicao: c.id, opcoes: await opcoesOperacao() }));
+      }
+      if (metodo === 'POST') {
+        const b = await lerBody(req);
+        const r = lerFormOperacao(b);
+        const reexibir = async (extra) => html(res, views.paginaLancarOperacao({ valores: b, edicao: c.id, opcoes: await opcoesOperacao(), ...extra }), 400);
+        if (r.erro) return reexibir({ erro: r.erro });
+        const { lead: l2, parceiro: p2 } = await resolverClienteEParceiro(r.dados);
+        if (b.forcar !== 'sim' && await operacaoDuplicada(r.dados, l2, p2, c.id)) return reexibir({ duplicado: true });
+        await cotacoes.atualizarLancamento(c.id, { ...r.dados, lead_id: l2.id, parceiro_id: p2.id });
+        return redirect(res, `/cotacoes/${c.id}?editada=1`);
+      }
     }
 
     // ---- Editar os dados da cotacao (INTERNO) ----

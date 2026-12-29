@@ -17,6 +17,7 @@ const ICONES = {
   dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   cotacoes: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
   mais: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/>',
+  lapis: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   carteira: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   caminhao: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
@@ -94,6 +95,7 @@ function layout(title, body, externo = false) {
     : item('/', 'dashboard', 'Dashboard', /^\/$/)
       + item('/cotacoes', 'cotacoes', 'Cotações', /^\/cotacoes(\/\d+.*)?$/)
       + item('/cotacoes/nova', 'mais', 'Nova cotação', /^\/cotacoes\/nova$/)
+      + item('/operacoes/nova', 'lapis', 'Lançar operação', /^\/operacoes\/nova$/)
       + item('/solicitacoes', 'inbox', `Solicitações${ctx.solicitacoesNovas ? ` <span class="badge-menu">${ctx.solicitacoesNovas}</span>` : ''}`, /^\/solicitacoes/)
       + item('/financeiro', 'carteira', 'Financeiro', /^\/financeiro(\/(contas|indicadores|relatorio))?$/)
       + item('/parceiros', 'caminhao', 'Parceiros', /^\/parceiros/);
@@ -999,7 +1001,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
     if (c.registro_historico === 'sim') {
       return c.status === 'cancelada'
         ? '<span class="tag cancelada">Cancelada no histórico</span>'
-        : '<span class="tag aberta">📚 Registro histórico</span>';
+        : (c.lancamento_manual === 'sim' ? '<span class="tag aberta">✍ Lançamento</span>' : '<span class="tag aberta">📚 Registro histórico</span>');
     }
     const lista = pendenciasDe(c);
     if (lista.length === 0) return '<span class="tag fechada">✅ Tudo em dia</span>';
@@ -1042,7 +1044,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
     <h1>Cotações</h1>
     <div class="card">
       <div class="filtros-topo">
-        <a class="btn btn-ouro" href="/cotacoes/nova">+ Nova cotação</a>
+        <span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-ouro" href="/cotacoes/nova">+ Nova cotação</a><a class="btn btn-sec" href="/operacoes/nova">✍ Lançar operação</a></span>
         <span class="muted">${temFiltro ? `<strong>${cotacoes.length}</strong> de ${opcoes.total || 0} cotações` : `${opcoes.total || 0} cotações`}</span>
         ${menuColunas}
       </div>
@@ -1205,7 +1207,7 @@ export function paginaDetalheCotacao(c, convites, info) {
   return layout(`Cotação #${c.id}`, `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
       <h1 style="margin:0">Cotação #${c.id} <span class="tag ${status}">${rotuloStatus[status] || status}</span></h1>
-      <a class="btn btn-sec" href="/cotacoes/${c.id}/relatorio" target="_blank">📄 Ver relatório (sem financeiro)</a>
+      ${c.lancamento_manual === 'sim' ? `<a class="btn btn-ouro" href="/operacoes/${c.id}/editar">✏ Editar operação (valores)</a> ` : ''}<a class="btn btn-sec" href="/cotacoes/${c.id}/relatorio" target="_blank">📄 Ver relatório (sem financeiro)</a>
     </div>
     <br>
     ${aviso ? `<div class="${aviso.tipo}">${aviso.texto}</div><br>` : ''}
@@ -2977,5 +2979,153 @@ export function paginaUsuarios(usuarios, msg, erro) {
         <tbody>${linhas}</tbody>
       </table></div>
     </div>
+  `);
+}
+
+// ---------------- LANCAR OPERACAO (substitui a planilha) ----------------
+export function paginaLancarOperacao({ valores = {}, opcoes = {}, erro = null, ok = null, duplicado = false, edicao = null } = {}) {
+  const v = (k) => esc(valores[k] ?? '');
+  const lista = (id, arr) => `<datalist id="${id}">${(arr || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
+  const optCom = ['<option value="">Selecione...</option>'].concat(['Carlos', 'Everton', 'Tiago'].map((c) => `<option value="${c}" ${valores.comercial === c ? 'selected' : ''}>${c}</option>`)).join('');
+  const sits = [['pago', 'Pago (já recebido)'], ['a_receber', 'A receber'], ['falta_pagamento', 'Falta de pagamento'], ['cancelada', 'Cancelada']];
+  const optSit = sits.map(([k, t]) => `<option value="${k}" ${(valores.situacao || 'pago') === k ? 'selected' : ''}>${t}</option>`).join('');
+  const ufs = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+  const optUf = (atual) => ['<option value="">UF</option>'].concat(ufs.map((u) => `<option ${atual === u ? 'selected' : ''}>${u}</option>`)).join('');
+  return layout(edicao ? 'Editar operação' : 'Lançar operação', `
+    <h1>${edicao ? `Editar operação #${Number(edicao)}` : 'Lançar operação'}</h1>
+    <p class="muted">${edicao ? 'Corrija os dados e salve.' : '<a class="btn btn-sec btn-sm" href="/operacoes/lote">📋 Tenho várias linhas: colar da planilha</a><br>Preencha como uma linha da planilha. A operação entra pronta no sistema, sem importar arquivo, e já aparece em Cotações, Contas a receber e Indicadores.'}</p>
+    ${ok ? `<div class="ok">✅ Operação <a href="/cotacoes/${Number(ok)}">#${Number(ok)}</a> lançada. Os dados repetidos já estão preenchidos para a próxima.</div><br>` : ''}
+    ${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
+    ${duplicado ? '<div class="warn">Já existe uma operação igual (mesma data, cliente, parceiro, rota e valor). Se for outra operação mesmo, marque a caixa abaixo e salve de novo.<br><label class="check" style="margin-top:8px"><input type="checkbox" name="forcar" value="sim" form="form-operacao"> Lançar mesmo assim</label></div><br>' : ''}
+    <div class="card">
+      <form method="post" action="${edicao ? `/operacoes/${Number(edicao)}/editar` : '/operacoes'}" id="form-operacao" autocomplete="off">
+        <div class="row">
+          <div><label>Data</label><input type="date" name="data" required value="${v('data')}"></div>
+          <div><label>Cliente</label><input name="cliente" required list="lista-clientes" value="${v('cliente')}" placeholder="Digite ou escolha"></div>
+          <div><label>Comercial</label><select name="comercial" required>${optCom}</select></div>
+          <div><label>Parceiro</label><input name="parceiro" required list="lista-parceiros" value="${v('parceiro')}" placeholder="Digite ou escolha"></div>
+        </div>
+        <div class="row">
+          <div><label>Origem (cidade)</label><input name="origem" required value="${v('origem')}"></div>
+          <div style="max-width:110px"><label>UF</label><select name="uf_origem">${optUf(valores.uf_origem)}</select></div>
+          <div><label>Destino (cidade)</label><input name="destino" required value="${v('destino')}"></div>
+          <div style="max-width:110px"><label>UF</label><select name="uf_destino">${optUf(valores.uf_destino)}</select></div>
+        </div>
+        <div class="row">
+          <div><label>Serviço</label><input name="servico" list="lista-servicos" value="${v('servico')}" placeholder="Transporte, Cabotagem..."></div>
+          <div><label>Veículo</label><input name="veiculo" list="lista-veiculos" value="${v('veiculo')}" placeholder="Carreta Sider, CNTR..."></div>
+          <div><label>Situação</label><select name="situacao" id="op-situacao">${optSit}</select></div>
+          <div id="op-recebido-box"><label>Data do recebimento <span class="muted">(vazio = data da operação)</span></label><input type="date" name="recebido_em" value="${v('recebido_em')}"></div>
+        </div>
+        <div id="op-valores">
+          <div class="row">
+            <div><label>Valor do frete (R$)</label><input name="valor_frete" id="op-frete" inputmode="decimal" value="${v('valor_frete')}" placeholder="4.100,00"></div>
+            <div><label>Percentual (%)</label><input name="percentual" id="op-perc" inputmode="decimal" value="${v('percentual') || '2'}"></div>
+            <div><label>Profit Stractton (R$)</label><input name="profit_stractton" id="op-ps" inputmode="decimal" value="${v('profit_stractton')}" placeholder="0,00"></div>
+            <div><label>Profit do parceiro (R$)</label><input name="profit_parceiro" id="op-pp" inputmode="decimal" value="${v('profit_parceiro')}" placeholder="0,00"></div>
+          </div>
+          <div class="op-previa" id="op-previa" aria-live="polite"></div>
+        </div>
+        <label>Observação</label>
+        <textarea name="observacoes" rows="2" maxlength="600">${v('observacoes')}</textarea>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+          <button type="submit" class="btn-ouro">${edicao ? 'Salvar alterações' : 'Salvar e lançar outra'}</button>
+          <a class="btn btn-sec" href="${edicao ? `/cotacoes/${Number(edicao)}` : '/cotacoes'}">${edicao ? 'Cancelar' : 'Terminei'}</a>
+        </div>
+      </form>
+      ${lista('lista-clientes', opcoes.clientes)}${lista('lista-parceiros', opcoes.parceiros)}${lista('lista-servicos', opcoes.servicos)}${lista('lista-veiculos', opcoes.veiculos)}
+    </div>
+    <style>
+      .op-previa { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin:14px 0 4px; }
+      .op-previa div { background:#f8f9fb; border:1px solid var(--linha); border-radius:12px; padding:10px 14px; }
+      .op-previa b { display:block; font-size:18px; margin-top:2px; }
+      .op-previa span { font-size:12px; color:#667085; text-transform:uppercase; letter-spacing:.04em; }
+    </style>
+    <script>
+    (function () {
+      function num(t) {
+        t = String(t || '').split('R$').join('').split(' ').join('');
+        if (!t) return 0;
+        if (t.indexOf(',') >= 0) t = t.split('.').join('').replace(',', '.');
+        var n = Number(t); return isFinite(n) ? n : 0;
+      }
+      function brl(n) { return 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+      var f = document.getElementById('form-operacao');
+      function atualizar() {
+        var sit = document.getElementById('op-situacao').value;
+        var canc = sit === 'cancelada';
+        document.getElementById('op-valores').style.display = canc ? 'none' : '';
+        document.getElementById('op-recebido-box').style.display = sit === 'pago' ? '' : 'none';
+        var frete = num(document.getElementById('op-frete').value), perc = num(document.getElementById('op-perc').value) || 0;
+        var ps = num(document.getElementById('op-ps').value), pp = num(document.getElementById('op-pp').value);
+        var base = Math.max(0, frete - ps), taxa = base * perc / 100, bruto = taxa + ps, ir = bruto * 0.10, liq = bruto - ir - pp;
+        var box = document.getElementById('op-previa');
+        if (!frete) { box.innerHTML = '<span>Digite o valor do frete para ver o cálculo.</span>'; return; }
+        box.innerHTML = '<div><span>Base (frete − Profit Stractton)</span><b>' + brl(base) + '</b></div>'
+          + '<div><span>Taxa (' + perc + '% da base)</span><b>' + brl(taxa) + '</b></div>'
+          + '<div><span>Faturamento bruto</span><b>' + brl(bruto) + '</b></div>'
+          + '<div><span>IR (10%)</span><b>' + brl(ir) + '</b></div>'
+          + '<div><span>Líquido (bruto − IR − profit do parceiro)</span><b>' + brl(liq) + '</b></div>';
+      }
+      f.addEventListener('input', atualizar); f.addEventListener('change', atualizar); atualizar();
+    })();
+    </script>
+  `);
+}
+
+// ---------------- LANCAR VARIAS OPERACOES (colar do Excel) ----------------
+export function paginaLoteOperacoes({ colunas = [], texto = '', erro = null, previa = null, resultado = null } = {}) {
+  if (resultado) {
+    return layout('Operações lançadas', `
+      <h1>Operações lançadas</h1>
+      <div class="ok">✅ <strong>${resultado.criadas}</strong> operação(ões) lançada(s). ${resultado.puladas ? `${resultado.puladas} linha(s) não foram lançadas (já existiam ou tinham erro).` : ''}</div>
+      ${resultado.falhas.length ? `<br><div class="warn"><strong>${resultado.falhas.length} linha(s) falharam ao gravar:</strong><br>${resultado.falhas.map((f) => `Linha ${f.n}: ${esc(f.erro)}`).join('<br>')}</div>` : ''}
+      <br><div class="card"><a class="btn btn-ouro" href="/cotacoes">Ver em Cotações</a> <a class="btn btn-sec" href="/financeiro">Ver em Contas a receber</a> <a class="btn btn-sec" href="/operacoes/lote">Colar mais linhas</a></div>`);
+  }
+  const linhas = previa ? previa.linhas : [];
+  const ok = linhas.filter((l) => l.estado === 'ok'), dup = linhas.filter((l) => l.estado === 'duplicada'), err = linhas.filter((l) => l.estado === 'erro');
+  const soma = (arr, f) => arr.reduce((a, l) => a + f(l), 0);
+  const tag = (l) => l.estado === 'ok' ? '<span class="tag fechada">Vai lançar</span>' : l.estado === 'duplicada' ? '<span class="tag em_andamento">Já existe</span>' : '<span class="tag cancelada">Erro</span>';
+  const rotSit = { pago: 'Pago', a_receber: 'A receber', falta_pagamento: 'Falta de pagamento', cancelada: 'Cancelada' };
+  const trs = linhas.map((l) => {
+    const d = l.dados, c = l.campos;
+    return `<tr${l.estado === 'erro' ? ' style="background:#fff7f7"' : ''}>
+      <td>${l.n}</td><td>${tag(l)}${l.erro ? `<br><span class="muted" style="color:#b42318">${esc(l.erro)}</span>` : ''}${(l.avisos || []).map((a) => `<br><span class="muted">${esc(a)}</span>`).join('')}</td>
+      <td>${esc(c.data) || '—'}</td><td>${esc(c.cliente)}</td><td>${esc(c.comercial) || '—'}</td><td>${esc(c.parceiro)}</td>
+      <td>${esc(c.origem)}${c.uf_origem ? '/' + esc(c.uf_origem) : ''} → ${esc(c.destino)}${c.uf_destino ? '/' + esc(c.uf_destino) : ''}</td>
+      <td>${d && !d.cancelada ? fmtMoeda(d.valorFrete) : '—'}</td><td>${d && !d.cancelada ? fmtMoeda(d.profitStractton) : '—'}</td><td>${d && !d.cancelada ? fmtMoeda(d.profitParceiro) : '—'}</td>
+      <td>${esc(rotSit[c.situacao] || c.situacao)}</td>
+      <td>${l.calc && !d.cancelada ? fmtMoeda(l.calc.bruto) : '—'}</td><td>${l.calc && !d.cancelada ? `<strong>${fmtMoeda(l.calc.liquido)}</strong>` : '—'}</td></tr>`;
+  }).join('');
+  const resumo = previa ? `
+    <div class="kpis">
+      <div class="kpi verd"><div class="n">${ok.length}</div><div class="l">Vão ser lançadas</div></div>
+      <div class="kpi amar"><div class="n">${dup.length}</div><div class="l">Já existem (puladas)</div></div>
+      <div class="kpi ${err.length ? 'roxo' : 'amar'}"><div class="n">${err.length}</div><div class="l">Com erro (não entram)</div></div>
+      <div class="kpi"><div class="n">${fmtMoeda(soma(ok, (l) => l.dados.cancelada ? 0 : l.dados.valorFrete))}</div><div class="l">Soma do valor dos fretes</div></div>
+      <div class="kpi"><div class="n">${fmtMoeda(soma(ok, (l) => l.calc.bruto))}</div><div class="l">Faturamento bruto</div></div>
+      <div class="kpi verd"><div class="n">${fmtMoeda(soma(ok, (l) => l.calc.liquido))}</div><div class="l">Líquido (bruto − IR − profit do parceiro)</div></div>
+    </div>
+    <p class="muted">Compare estes totais com a planilha antes de confirmar. Se algum valor estiver diferente, não confirme e me avise.</p>` : '';
+  return layout('Lançar várias operações', `
+    <h1>Lançar várias operações</h1>
+    <p class="muted">Na planilha, selecione as linhas (pode incluir o cabeçalho), copie com <strong>Ctrl+C</strong> e cole na caixa abaixo com <strong>Ctrl+V</strong>. Nada é gravado antes da conferência.</p>
+    ${erro ? `<div class="warn">${esc(erro)}</div><br>` : ''}
+    <div class="card">
+      <p class="muted"><strong>Ordem das colunas (como na sua planilha):</strong> ${colunas.map((c) => esc(c)).join(' · ')}. A coluna "2%" é ignorada: o sistema usa 2% sobre (frete − Profit Stractton).</p>
+      <form method="post" action="/operacoes/lote/previsualizar">
+        <textarea name="texto" rows="${previa ? 4 : 12}" placeholder="Cole aqui as linhas copiadas do Excel" style="font-family:monospace;font-size:12px;white-space:pre">${esc(texto)}</textarea>
+        <div style="margin-top:12px"><button type="submit" class="btn-ouro">${previa ? 'Conferir de novo' : 'Conferir antes de lançar'}</button> <a class="btn btn-sec" href="/operacoes/nova">Lançar uma só</a></div>
+      </form>
+    </div>
+    ${previa ? `<br>${resumo}
+    <div class="card">
+      <h2>Conferência</h2>
+      <div class="tabela-wrap"><table>
+        <thead><tr><th>Linha</th><th>Situação</th><th>Data</th><th>Cliente</th><th>Comercial</th><th>Parceiro</th><th>Rota</th><th>Frete</th><th>Profit Stractton</th><th>Profit parceiro</th><th>Status</th><th>Bruto</th><th>Líquido</th></tr></thead>
+        <tbody>${trs}</tbody>
+      </table></div>
+      ${ok.length ? `<form method="post" action="/operacoes/lote/confirmar" style="margin-top:14px"><input type="hidden" name="previa" value="${esc(previa.id)}"><button type="submit" class="btn-ouro">Lançar ${ok.length} operação(ões)</button></form>` : '<p class="muted" style="margin-top:12px">Nenhuma linha pronta para lançar.</p>'}
+    </div>` : ''}
   `);
 }

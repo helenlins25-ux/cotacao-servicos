@@ -66,6 +66,7 @@ export async function inicializarBanco() {
   // Controle financeiro: data em que recebemos do parceiro / pagamos a bonificacao (vazio = pendente)
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS recebido_em DATE`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS vencimento_receber DATE`);
+  await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS lancamento_manual TEXT`);
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS bonificacao_paga_em DATE`);
   // Importacao de historico: novas cotacoes continuam com 2%; registros antigos preservam o percentual da planilha.
   await query(`ALTER TABLE cotacoes ADD COLUMN IF NOT EXISTS percentual_faturamento NUMERIC DEFAULT 0.02`);
@@ -426,6 +427,55 @@ export const cotacoes = {
       // Evita deixar uma cotacao incompleta se a segunda gravacao falhar.
       await query('DELETE FROM cotacoes WHERE id = $1', [c.id]).catch(() => {});
       throw e;
+    }
+    return c;
+  },
+  // Operacao lancada direto no sistema (sem planilha): ja nasce fechada, como um registro historico,
+  // mas com lancamento_manual='sim' (a taxa de % incide sobre frete - Profit Stractton).
+  criarLancamento: async (d) => {
+    const hora = `${d.data}T12:00:00.000Z`;
+    const c = (await query(
+      `INSERT INTO cotacoes
+       (origem, destino, peso_kg, produto, valor_mercadoria, tipo_veiculo, comercial, data_coleta,
+        observacoes, prazo_resposta, parceiro_vencedor, valor_fechado, comissao_variavel, bonificacao,
+        fechado_em, resultado_notificado_em, lembrete_coleta_em, recebido_em, lead_id, criado_em,
+        percentual_faturamento, registro_historico, lancamento_manual, situacao_historica)
+       VALUES ($1,$2,0,$3,0,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,'sim','sim',$20)
+       RETURNING *`,
+      [d.origem, d.destino, d.servico || null, d.veiculo || '', d.comercial, d.data, d.observacoes || null,
+       hora, d.parceiro_id, d.cancelada ? null : d.valorFrete, d.profitStractton || 0, d.profitParceiro || 0,
+       d.cancelada ? null : hora, hora, hora, d.recebido ? d.recebidoEm : null, d.lead_id, hora,
+       d.percentual, d.situacaoRotulo]
+    )).rows[0];
+    try {
+      await query(
+        `INSERT INTO convites (cotacao_id, parceiro_id, token, valor_cotado, prazo_entrega, comentario, respondido_em, criado_em)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [c.id, d.parceiro_id, d.token, d.cancelada ? null : d.valorFrete, 'Lançamento direto', d.situacaoRotulo,
+         d.cancelada ? null : hora, hora]
+      );
+    } catch (e) {
+      await query('DELETE FROM cotacoes WHERE id = $1', [c.id]).catch(() => {});
+      throw e;
+    }
+    return c;
+  },
+  atualizarLancamento: async (id, d) => {
+    const hora = `${d.data}T12:00:00.000Z`;
+    const c = (await query(
+      `UPDATE cotacoes SET origem = $2, destino = $3, produto = $4, tipo_veiculo = $5, comercial = $6, data_coleta = $7,
+         observacoes = $8, parceiro_vencedor = $9, valor_fechado = $10, comissao_variavel = $11, bonificacao = $12,
+         fechado_em = $13, recebido_em = $14, lead_id = $15, percentual_faturamento = $16, situacao_historica = $17
+       WHERE id = $1 AND lancamento_manual = 'sim' RETURNING *`,
+      [Number(id), d.origem, d.destino, d.servico || null, d.veiculo || '', d.comercial, d.data, d.observacoes || null,
+       d.parceiro_id, d.cancelada ? null : d.valorFrete, d.profitStractton || 0, d.profitParceiro || 0,
+       d.cancelada ? null : hora, d.recebido ? d.recebidoEm : null, d.lead_id, d.percentual, d.situacaoRotulo]
+    )).rows[0];
+    if (c) {
+      await query(
+        `UPDATE convites SET parceiro_id = $2, valor_cotado = $3, respondido_em = $4, comentario = $5 WHERE cotacao_id = $1`,
+        [Number(id), d.parceiro_id, d.cancelada ? null : d.valorFrete, d.cancelada ? null : hora, d.situacaoRotulo]
+      );
     }
     return c;
   },
