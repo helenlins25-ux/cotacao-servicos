@@ -1548,7 +1548,7 @@ async function handler(req, res) {
       else if (url.searchParams.get('lead_ok')) aviso = { tipo: 'ok', texto: '✅ Vínculo com o lead atualizado.' };
       const leadVinc = c.lead_id ? await leads.obter(c.lead_id) : null;
       return html(res, views.paginaDetalheCotacao(c, convComNome, {
-        status, faturamento, vencedorNome, percFixo: negocio.percentualFaturamentoDe(c), baseFrete: negocio.baseFreteDe(c), expirada: negocio.expirada(c), aviso,
+        status, faturamento, vencedorNome, tz: TZ_OFFSET_HORAS, comerciais: negocio.COMERCIAIS, percFixo: negocio.percentualFaturamentoDe(c), baseFrete: negocio.baseFreteDe(c), expirada: negocio.expirada(c), aviso,
         lead: leadVinc, leadsLista: await leads.listar(),
       }));
     }
@@ -1578,6 +1578,29 @@ async function handler(req, res) {
       try { ok = await enviarLembreteColeta(req, c); }
       catch (e) { console.error('[LEMBRETE] Falha ao reenviar:', e.message); }
       return redirect(res, `/cotacoes/${c.id}?lembrete=${ok ? 'ok' : 'erro'}`);
+    }
+
+    // ---- Editar os dados da cotacao (INTERNO) ----
+    let mEdit = path.match(/^\/cotacoes\/(\d+)\/editar$/);
+    if (metodo === 'POST' && mEdit) {
+      const c = await cotacoes.obter(mEdit[1]);
+      if (!c) return html(res, views.paginaSimples('Não encontrada', 'Cotação não encontrada. <a href="/cotacoes">Voltar</a>'), 404);
+      const b = await lerBody(req);
+      const voltar = `<a href="/cotacoes/${c.id}">Voltar</a>`;
+      const origem = textoCurto(b.origem, 150), destino = textoCurto(b.destino, 150);
+      if (!origem || !destino) return html(res, views.paginaSimples('Erro', `Origem e destino são obrigatórios. ${voltar}`), 400);
+      if (!negocio.COMERCIAIS.includes(b.comercial)) return html(res, views.paginaSimples('Erro', `Selecione um comercial válido. ${voltar}`), 400);
+      const peso = Number(String(b.peso_kg ?? '').replace(',', '.') || 0), valorMerc = Number(String(b.valor_mercadoria ?? '').replace(',', '.') || 0);
+      if (!Number.isFinite(peso) || peso < 0 || !Number.isFinite(valorMerc) || valorMerc < 0) return html(res, views.paginaSimples('Erro', `Peso e valor da mercadoria devem ser números positivos. ${voltar}`), 400);
+      const dataOk = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : null);
+      const prazo = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(b.prazo_resposta || '')) ? parsePrazo(b.prazo_resposta) : c.prazo_resposta;
+      await cotacoes.atualizarDados(c.id, {
+        origem, destino, produto: textoCurto(b.produto, 150), tipo_veiculo: textoCurto(b.tipo_veiculo, 80), comercial: b.comercial,
+        peso_kg: peso, volume: textoCurto(b.volume, 100), valor_mercadoria: valorMerc,
+        data_coleta: dataOk(b.data_coleta), data_entrega: dataOk(b.data_entrega), prazo_resposta: prazo,
+        observacoes: String(b.observacoes || '').slice(0, 2000), produto_quimico: b.produto_quimico === 'sim',
+      });
+      return redirect(res, `/cotacoes/${c.id}?editada=1`);
     }
 
     // ---- Marcar / desmarcar "produto quimico" numa cotacao existente (INTERNO) ----

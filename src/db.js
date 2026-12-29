@@ -492,6 +492,14 @@ export const cotacoes = {
     )).rows[0],
   marcarLembreteColeta: async (id) =>
     (await query('UPDATE cotacoes SET lembrete_coleta_em = now() WHERE id = $1 RETURNING *', [Number(id)])).rows[0],
+  atualizarDados: async (id, d) =>
+    (await query(
+      `UPDATE cotacoes SET origem = $2, destino = $3, produto = $4, tipo_veiculo = $5, comercial = $6, peso_kg = $7, volume = $8,
+         valor_mercadoria = $9, data_coleta = $10, data_entrega = $11, prazo_resposta = $12, observacoes = $13, produto_quimico = $14
+       WHERE id = $1 RETURNING *`,
+      [Number(id), d.origem, d.destino, d.produto || null, d.tipo_veiculo || null, d.comercial, d.peso_kg, d.volume || null,
+       d.valor_mercadoria, d.data_coleta || null, d.data_entrega || null, d.prazo_resposta, d.observacoes || null, d.produto_quimico ? 'sim' : null]
+    )).rows[0],
   definirQuimico: async (id, sim) =>
     (await query('UPDATE cotacoes SET produto_quimico = $2 WHERE id = $1 RETURNING *', [Number(id), sim ? 'sim' : null])).rows[0],
   // Documentos do motorista (produto quimico): tipo = 'cnh' | 'mopp'
