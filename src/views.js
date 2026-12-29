@@ -1,5 +1,6 @@
 // Funcoes que geram as paginas HTML do sistema.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { readFileSync } from 'node:fs';
 import { ETAPAS, nomeEtapa, ORIGENS, TIPOS_CONTATO, statusFollowUp } from './leads.js';
 import { pendenciasDe } from './negocio.js';
 
@@ -2798,25 +2799,11 @@ export function paginaVeiculo(c, info) {
 }
 
 // ---------------- LOGIN ----------------
-export function paginaLogin(erro, msg = null) {
-  // pagina "externa" (sem menu interno), centralizada
-  return layout('Entrar', telaAuth(`
-        <h1>Bem-vinda de volta</h1>
-        <p class="muted">Entre com seu e-mail e senha para acessar a plataforma.</p>
-        ${msg ? `<div class="ok">${esc(msg)}</div><br>` : ''}
-        ${erro ? `<div class="warn">${erro}</div><br>` : ''}
-        <form method="post" action="/login">
-          <label>E-mail</label>
-          <input name="email" type="email" required autofocus placeholder="voce@empresa.com">
-          <label>Senha</label>
-          <div class="senha-wrap">
-            <input name="senha" type="password" required placeholder="••••••••">
-            <button type="button" class="olho" onclick="toggleSenha(this)" aria-label="Mostrar/ocultar senha">${ic('olho')}${ic('olhoFechado')}</button>
-          </div>
-          <button type="submit" class="btn-ouro">Entrar na plataforma</button>
-          <p class="auth-link"><a href="/esqueci-senha">Esqueci minha senha</a></p>
-        </form>
-  `), 'auth');
+const HTML_LOGIN = readFileSync(new URL('./telaLogin.html', import.meta.url), 'utf8');
+// Tela de login institucional (pagina propria, sem menu). Erros e avisos chegam por ?erro=1 / ?senha=ok
+// e sao lidos pela propria pagina; o envio do formulario usa fetch (JSON) com fallback para POST normal.
+export function paginaLogin() {
+  return HTML_LOGIN;
 }
 
 
