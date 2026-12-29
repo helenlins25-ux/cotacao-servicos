@@ -211,7 +211,7 @@ export async function calcularFinanceiro(tz = -3) {
     return {
       ...c, parceiroNome: nomeParceiro(c.parceiro_vencedor), clienteNome: nomeCliente(c.lead_id),
       bonificacao, recebido, temBonif, bonifPaga, bruto, ir, liquidoAposIR, vencimento, vencimentoPadrao: vencimentoPadraoReceber(c, tz), atrasado,
-      mesFechamento: fechamentoDia.slice(0, 7), mesRecebimento: diaDe(c.recebido_em).slice(0, 7),
+      diaFechamento: fechamentoDia, mesFechamento: fechamentoDia.slice(0, 7), mesRecebimento: diaDe(c.recebido_em).slice(0, 7),
     };
   });
   const t = totaisFinanceiro(itens, mesAtual);
