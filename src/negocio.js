@@ -46,21 +46,25 @@ export function baseFreteDe(cotacao) {
   return Math.max(0, frete - Number(cotacao.comissao_variavel || 0) - Number(cotacao.bonificacao || 0));
 }
 
-// Faturamento (bruto) de uma cotacao fechada = GANHO (percentual sobre a base) + Profit Stractton.
+// Faturamento BRUTO de uma cotacao fechada = Ganho + Profit Stractton + Profit do parceiro.
+//   Ex.: 70 + 300 + 300 = 670. (O Profit do parceiro entra no bruto e sai no liquido: e repassado.)
 export function faturamentoDe(cotacao) {
   if (!cotacao.fechado_em || cotacao.valor_fechado == null) return 0;
   const ganho = baseFreteDe(cotacao) * percentualFaturamentoDe(cotacao);
-  const comissao = Number(cotacao.comissao_variavel || 0);
-  return ganho + comissao;
+  return ganho + Number(cotacao.comissao_variavel || 0) + Number(cotacao.bonificacao || 0);
 }
 
-// O Profit do parceiro NUNCA e descontado do liquido: ele e repassado ao parceiro (so a Stractton
-// fica com ganho + Profit Stractton). Vale para todos os registros, inclusive o historico importado.
-export function profitParceiroNoLiquidoDe() {
-  return 0;
+// Base do imposto de renda = Ganho + Profit Stractton (o Profit do parceiro nao e renda da Stractton).
+export function baseIRDe(cotacao) {
+  return faturamentoDe(cotacao) - Number(cotacao.bonificacao || 0);
 }
 
-// Faturamento LIQUIDO (antes do IR) = bruto - o que ainda deve sair do bruto.
+// O Profit do parceiro e repassado: sai do bruto para chegar ao liquido.
+export function profitParceiroNoLiquidoDe(cotacao) {
+  return Number(cotacao.bonificacao || 0);
+}
+
+// Faturamento LIQUIDO (antes do IR) = bruto - Profit do parceiro (repassado).
 export function faturamentoLiquidoDe(cotacao) {
   return faturamentoDe(cotacao) - profitParceiroNoLiquidoDe(cotacao);
 }
@@ -210,7 +214,7 @@ export async function calcularFinanceiro(tz = -3) {
     const temBonif = bonificacao > 0;
     const bonifPaga = temBonif && Boolean(c.bonificacao_paga_em);
     const bruto = c.faturamento;
-    const ir = bruto * PERC_IR;
+    const ir = baseIRDe(c) * PERC_IR;
     const liquidoAposIR = bruto - ir - profitParceiroNoLiquidoDe(c);
     const vencimento = vencimentoReceberDe(c, tz);
     const atrasado = !recebido && Boolean(vencimento) && vencimento < hoje;

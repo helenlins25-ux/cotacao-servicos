@@ -488,9 +488,9 @@ function calcularOperacao(d) {
   if (d.cancelada) return { base: 0, ganho: 0, bruto: 0, ir: 0, liquido: 0 };
   const base = Math.max(0, d.valorFrete - d.profitStractton - d.profitParceiro);
   const ganho = base * d.percentual;
-  const bruto = ganho + d.profitStractton;
-  const ir = bruto * negocio.PERC_IR;
-  return { base, ganho, bruto, ir, liquido: bruto - ir };
+  const bruto = ganho + d.profitStractton + d.profitParceiro;
+  const ir = (ganho + d.profitStractton) * negocio.PERC_IR;
+  return { base, ganho, bruto, ir, liquido: bruto - ir - d.profitParceiro };
 }
 async function analisarLote(texto) {
   const linhas = lerLinhasPlanilha(texto, negocio.COMERCIAIS);
@@ -1765,7 +1765,7 @@ async function handler(req, res) {
       else if (url.searchParams.get('lead_ok')) aviso = { tipo: 'ok', texto: '✅ Vínculo com o lead atualizado.' };
       const leadVinc = c.lead_id ? await leads.obter(c.lead_id) : null;
       return html(res, views.paginaDetalheCotacao(c, convComNome, {
-        status, faturamento, vencedorNome, tz: TZ_OFFSET_HORAS, comerciais: negocio.COMERCIAIS, percFixo: negocio.percentualFaturamentoDe(c), baseFrete: negocio.baseFreteDe(c), expirada: negocio.expirada(c), aviso,
+        status, faturamento, vencedorNome, tz: TZ_OFFSET_HORAS, comerciais: negocio.COMERCIAIS, percFixo: negocio.percentualFaturamentoDe(c), baseFrete: negocio.baseFreteDe(c), baseIR: negocio.baseIRDe(c), liquidoDetalhe: negocio.faturamentoDe(c) - negocio.baseIRDe(c) * negocio.PERC_IR - negocio.profitParceiroNoLiquidoDe(c), expirada: negocio.expirada(c), aviso,
         lead: leadVinc, leadsLista: await leads.listar(),
       }));
     }

@@ -33,7 +33,7 @@ Inclui **dashboard de indicadores** e controle de **faturamento** interno.
 | 🟢 **Fechada** | Prazo encerrado → vence **automaticamente o menor valor** |
 
 **Faturamento** (interno)
-- Novas cotações: **Ganho de 2%** sobre (valor total do frete vencedor − **Profit Stractton** − **Profit do parceiro**) + **Profit Stractton** = faturamento bruto; líquido = bruto − IR (editável no fechamento)
+- Novas cotações: **Ganho de 2%** sobre (valor total do frete vencedor − **Profit Stractton** − **Profit do parceiro**); faturamento bruto = ganho + Profit Stractton + Profit do parceiro; IR = 10% sobre (ganho + Profit Stractton); líquido = bruto − IR − Profit do parceiro (editável no fechamento)
 - Histórico importado: preserva o percentual informado na planilha (0%, 1%, 2%, 3% etc.)
 
 **Dashboard de indicadores**
