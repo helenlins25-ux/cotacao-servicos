@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Login | Stractton Group</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<style>
+body{margin:0;background:#0C0D10}
+a{color:#EBC469}a:hover{color:#FFFFFF}
+.campo:focus{outline:3px solid #D9A93A;outline-offset:1px}
+.campo::placeholder{color:#969CA8}
+.btn:hover{background:#EBC469!important}
+.btn:focus-visible,.txt:focus-visible{outline:3px solid #FFFFFF;outline-offset:3px}
+.txt:hover{color:#FFFFFF!important}
+.rota{opacity:.5}
+.b1{animation:flutua1 9s ease-in-out infinite alternate}
+.b2{animation:flutua2 13s ease-in-out infinite alternate}
+@keyframes flutua1{from{transform:translate(-8%,4%) scale(.9)}to{transform:translate(8%,-6%) scale(1.15)}}
+@keyframes flutua2{from{transform:translate(-4%,-3%) scale(1)}to{transform:translate(14%,10%) scale(1.12)}}
+@media (max-width:1023px){
+.raiz{flex-direction:column;gap:0!important;padding:0!important}
+.mapa{width:100%!important;height:300px;bottom:auto!important}
+.marca{flex:none!important;height:300px;box-sizing:border-box;padding:24px;gap:12px!important}
+.nome{width:148px!important}
+.assina{gap:12px!important}
+.simbolo{width:36px!important}
+.frase{font-size:16px!important;max-width:190px!important}
+.painel{flex:1 1 auto!important;align-self:stretch!important;border-width:1px 0 0!important;border-radius:0!important;padding:32px 24px 24px!important}
+}
+@media (prefers-reduced-motion:reduce){.brilho{animation:none}}
+.oculto{display:none!important}
+.btn:disabled{opacity:.75;cursor:default!important}
+</style>
+</head>
+<body>
+<div class="raiz" style="position: relative; overflow: hidden; min-height: 100vh; box-sizing: border-box; padding: 48px 56px; display: flex; align-items: stretch; justify-content: space-between; gap: 48px; background: #0C0D10; font-family: Archivo, Arial, sans-serif; color: #FFFFFF">
+<div class="mapa" aria-hidden="true" style="position: absolute; left: 0; top: 0; bottom: 0; width: calc(100% - 480px); pointer-events: none">
+<div class="brilho b1" style="position: absolute; left: 34%; top: 48%; width: 70%; height: 80%; background: radial-gradient(closest-side, rgba(217,169,58,0.20), rgba(217,169,58,0))"></div>
+<div class="brilho b2" style="position: absolute; left: -12%; top: -22%; width: 95%; height: 105%; background: radial-gradient(closest-side, rgba(52,86,150,0.30), rgba(52,86,150,0))"></div>
+<svg viewBox="-10 0 820 800" preserveAspectRatio="xMaxYMid meet" style="position: absolute; left: 5%; top: 4%; width: 94%; height: 92%; display: block; overflow: visible">
+<path class="pontos" d="M276 4h0M269 17h0M233 29h0M247 29h0M262 29h0M276 29h0M291 29h0M451 29h0M211 42h0M225 42h0M240 42h0M255 42h0M269 42h0M284 42h0M444 42h0M458 42h0M204 55h0M218 55h0M233 55h0M247 55h0M262 55h0M276 55h0M436 55h0M451 55h0M465 55h0M211 67h0M225 67h0M240 67h0M255 67h0M269 67h0M284 67h0M371 67h0M385 67h0M400 67h0M415 67h0M429 67h0M444 67h0M458 67h0M473 67h0M87 80h0M102 80h0M116 80h0M131 80h0M204 80h0M218 80h0M233 80h0M247 80h0M262 80h0M276 80h0M291 80h0M320 80h0M335 80h0M349 80h0M364 80h0M378 80h0M393 80h0M407 80h0M422 80h0M436 80h0M451 80h0M465 80h0M480 80h0M109 93h0M124 93h0M138 93h0M153 93h0M167 93h0M182 93h0M196 93h0M211 93h0M225 93h0M240 93h0M255 93h0M269 93h0M284 93h0M298 93h0M313 93h0M327 93h0M342 93h0M356 93h0M371 93h0M385 93h0M400 93h0M415 93h0M429 93h0M444 93h0M458 93h0M473 93h0M87 105h0M102 105h0M116 105h0M131 105h0M145 105h0M160 105h0M175 105h0M189 105h0M204 105h0M218 105h0M233 105h0M247 105h0M262 105h0M276 105h0M291 105h0M305 105h0M320 105h0M335 105h0M349 105h0M364 105h0M378 105h0M393 105h0M407 105h0M422 105h0M436 105h0M451 105h0M465 105h0M480 105h0M95 118h0M109 118h0M124 118h0M138 118h0M153 118h0M167 118h0M182 118h0M196 118h0M211 118h0M225 118h0M240 118h0M255 118h0M269 118h0M284 118h0M298 118h0M313 118h0M327 118h0M342 118h0M356 118h0M371 118h0M385 118h0M400 118h0M415 118h0M429 118h0M444 118h0M473 118h0M487 118h0M502 118h0M516 118h0M102 131h0M116 131h0M131 131h0M145 131h0M160 131h0M175 131h0M189 131h0M204 131h0M218 131h0M233 131h0M247 131h0M262 131h0M276 131h0M291 131h0M305 131h0M320 131h0M335 131h0M349 131h0M364 131h0M378 131h0M393 131h0M407 131h0M422 131h0M436 131h0M465 131h0M480 131h0M494 131h0M509 131h0M524 131h0M538 131h0M553 131h0M95 143h0M109 143h0M124 143h0M138 143h0M153 143h0M167 143h0M182 143h0M196 143h0M211 143h0M225 143h0M240 143h0M255 143h0M269 143h0M284 143h0M298 143h0M313 143h0M327 143h0M342 143h0M356 143h0M371 143h0M385 143h0M400 143h0M415 143h0M429 143h0M444 143h0M458 143h0M473 143h0M487 143h0M516 143h0M531 143h0M545 143h0M560 143h0M574 143h0M589 143h0M102 156h0M116 156h0M131 156h0M145 156h0M160 156h0M175 156h0M189 156h0M204 156h0M218 156h0M233 156h0M247 156h0M262 156h0M276 156h0M291 156h0M305 156h0M320 156h0M335 156h0M349 156h0M364 156h0M378 156h0M393 156h0M407 156h0M422 156h0M436 156h0M451 156h0M465 156h0M480 156h0M494 156h0M509 156h0M524 156h0M538 156h0M553 156h0M567 156h0M582 156h0M596 156h0M95 169h0M109 169h0M124 169h0M138 169h0M153 169h0M167 169h0M182 169h0M196 169h0M211 169h0M225 169h0M240 169h0M255 169h0M269 169h0M284 169h0M298 169h0M313 169h0M327 169h0M342 169h0M356 169h0M371 169h0M385 169h0M400 169h0M415 169h0M429 169h0M444 169h0M458 169h0M473 169h0M487 169h0M502 169h0M516 169h0M531 169h0M545 169h0M560 169h0M574 169h0M589 169h0M604 169h0M618 169h0M633 169h0M647 169h0M662 169h0M676 169h0M87 181h0M102 181h0M116 181h0M131 181h0M145 181h0M160 181h0M175 181h0M189 181h0M204 181h0M218 181h0M233 181h0M247 181h0M262 181h0M276 181h0M291 181h0M305 181h0M320 181h0M335 181h0M349 181h0M364 181h0M378 181h0M393 181h0M407 181h0M422 181h0M436 181h0M451 181h0M465 181h0M480 181h0M494 181h0M509 181h0M524 181h0M538 181h0M553 181h0M567 181h0M582 181h0M596 181h0M611 181h0M625 181h0M640 181h0M654 181h0M669 181h0M684 181h0M698 181h0M65 194h0M95 194h0M109 194h0M124 194h0M138 194h0M153 194h0M167 194h0M182 194h0M196 194h0M211 194h0M225 194h0M240 194h0M255 194h0M269 194h0M284 194h0M298 194h0M313 194h0M327 194h0M342 194h0M356 194h0M371 194h0M385 194h0M400 194h0M415 194h0M429 194h0M444 194h0M458 194h0M473 194h0M487 194h0M502 194h0M516 194h0M531 194h0M545 194h0M560 194h0M574 194h0M589 194h0M604 194h0M618 194h0M633 194h0M647 194h0M662 194h0M676 194h0M691 194h0M705 194h0M720 194h0M44 206h0M58 206h0M73 206h0M87 206h0M102 206h0M116 206h0M131 206h0M145 206h0M160 206h0M175 206h0M189 206h0M204 206h0M218 206h0M233 206h0M247 206h0M262 206h0M276 206h0M291 206h0M305 206h0M320 206h0M335 206h0M349 206h0M364 206h0M378 206h0M393 206h0M407 206h0M422 206h0M436 206h0M451 206h0M465 206h0M480 206h0M494 206h0M509 206h0M524 206h0M538 206h0M553 206h0M567 206h0M582 206h0M596 206h0M611 206h0M625 206h0M640 206h0M654 206h0M669 206h0M684 206h0M698 206h0M713 206h0M727 206h0M742 206h0M22 219h0M36 219h0M51 219h0M65 219h0M80 219h0M95 219h0M109 219h0M124 219h0M138 219h0M153 219h0M167 219h0M182 219h0M196 219h0M211 219h0M225 219h0M240 219h0M255 219h0M269 219h0M284 219h0M298 219h0M313 219h0M327 219h0M342 219h0M356 219h0M371 219h0M385 219h0M400 219h0M415 219h0M429 219h0M444 219h0M458 219h0M473 219h0M487 219h0M502 219h0M516 219h0M531 219h0M545 219h0M560 219h0M574 219h0M589 219h0M604 219h0M618 219h0M633 219h0M647 219h0M662 219h0M676 219h0M691 219h0M705 219h0M720 219h0M734 219h0M749 219h0M764 219h0M778 219h0M29 232h0M44 232h0M58 232h0M73 232h0M87 232h0M102 232h0M116 232h0M131 232h0M145 232h0M160 232h0M175 232h0M189 232h0M204 232h0M218 232h0M233 232h0M247 232h0M262 232h0M276 232h0M291 232h0M305 232h0M320 232h0M335 232h0M349 232h0M364 232h0M378 232h0M393 232h0M407 232h0M422 232h0M436 232h0M451 232h0M465 232h0M480 232h0M494 232h0M509 232h0M524 232h0M538 232h0M553 232h0M567 232h0M582 232h0M596 232h0M611 232h0M625 232h0M640 232h0M654 232h0M669 232h0M684 232h0M698 232h0M713 232h0M727 232h0M742 232h0M756 232h0M771 232h0M785 232h0M22 244h0M36 244h0M51 244h0M65 244h0M80 244h0M95 244h0M109 244h0M124 244h0M138 244h0M153 244h0M167 244h0M182 244h0M196 244h0M211 244h0M225 244h0M240 244h0M255 244h0M269 244h0M284 244h0M298 244h0M313 244h0M327 244h0M342 244h0M356 244h0M371 244h0M385 244h0M400 244h0M415 244h0M429 244h0M444 244h0M458 244h0M473 244h0M487 244h0M502 244h0M516 244h0M531 244h0M545 244h0M560 244h0M574 244h0M589 244h0M604 244h0M618 244h0M633 244h0M647 244h0M662 244h0M676 244h0M691 244h0M705 244h0M720 244h0M734 244h0M749 244h0M764 244h0M778 244h0M15 257h0M29 257h0M44 257h0M58 257h0M73 257h0M87 257h0M102 257h0M116 257h0M131 257h0M145 257h0M160 257h0M175 257h0M189 257h0M204 257h0M218 257h0M233 257h0M247 257h0M262 257h0M276 257h0M291 257h0M305 257h0M320 257h0M335 257h0M349 257h0M364 257h0M378 257h0M393 257h0M407 257h0M422 257h0M436 257h0M451 257h0M465 257h0M480 257h0M494 257h0M509 257h0M524 257h0M538 257h0M553 257h0M567 257h0M582 257h0M596 257h0M611 257h0M625 257h0M640 257h0M654 257h0M669 257h0M684 257h0M698 257h0M713 257h0M727 257h0M742 257h0M756 257h0M771 257h0M785 257h0M7 270h0M22 270h0M36 270h0M51 270h0M65 270h0M80 270h0M95 270h0M109 270h0M124 270h0M138 270h0M153 270h0M167 270h0M182 270h0M196 270h0M211 270h0M225 270h0M240 270h0M255 270h0M269 270h0M284 270h0M298 270h0M313 270h0M327 270h0M342 270h0M356 270h0M371 270h0M385 270h0M400 270h0M415 270h0M429 270h0M444 270h0M458 270h0M473 270h0M487 270h0M502 270h0M516 270h0M531 270h0M545 270h0M560 270h0M574 270h0M589 270h0M604 270h0M618 270h0M633 270h0M647 270h0M662 270h0M676 270h0M691 270h0M705 270h0M720 270h0M734 270h0M749 270h0M764 270h0M778 270h0M15 282h0M29 282h0M44 282h0M58 282h0M73 282h0M87 282h0M102 282h0M116 282h0M131 282h0M145 282h0M160 282h0M175 282h0M189 282h0M204 282h0M218 282h0M233 282h0M247 282h0M262 282h0M276 282h0M291 282h0M305 282h0M320 282h0M335 282h0M349 282h0M364 282h0M378 282h0M393 282h0M407 282h0M422 282h0M436 282h0M451 282h0M465 282h0M480 282h0M494 282h0M509 282h0M524 282h0M538 282h0M553 282h0M567 282h0M582 282h0M596 282h0M611 282h0M625 282h0M640 282h0M654 282h0M669 282h0M684 282h0M698 282h0M713 282h0M727 282h0M742 282h0M756 282h0M771 282h0M785 282h0M22 295h0M36 295h0M51 295h0M65 295h0M80 295h0M95 295h0M109 295h0M124 295h0M138 295h0M153 295h0M167 295h0M182 295h0M196 295h0M211 295h0M225 295h0M240 295h0M255 295h0M269 295h0M284 295h0M298 295h0M313 295h0M327 295h0M342 295h0M356 295h0M371 295h0M385 295h0M400 295h0M415 295h0M429 295h0M444 295h0M458 295h0M473 295h0M487 295h0M502 295h0M516 295h0M531 295h0M545 295h0M560 295h0M574 295h0M589 295h0M604 295h0M618 295h0M633 295h0M647 295h0M662 295h0M676 295h0M691 295h0M705 295h0M720 295h0M734 295h0M749 295h0M764 295h0M778 295h0M44 308h0M58 308h0M73 308h0M87 308h0M102 308h0M116 308h0M131 308h0M145 308h0M189 308h0M204 308h0M218 308h0M233 308h0M247 308h0M262 308h0M276 308h0M291 308h0M305 308h0M320 308h0M335 308h0M349 308h0M364 308h0M378 308h0M393 308h0M407 308h0M422 308h0M436 308h0M451 308h0M465 308h0M480 308h0M494 308h0M509 308h0M524 308h0M538 308h0M553 308h0M567 308h0M582 308h0M596 308h0M611 308h0M625 308h0M640 308h0M654 308h0M669 308h0M684 308h0M698 308h0M713 308h0M727 308h0M742 308h0M756 308h0M80 320h0M95 320h0M109 320h0M124 320h0M182 320h0M196 320h0M211 320h0M225 320h0M240 320h0M255 320h0M269 320h0M284 320h0M298 320h0M313 320h0M327 320h0M342 320h0M356 320h0M371 320h0M385 320h0M400 320h0M415 320h0M429 320h0M444 320h0M458 320h0M473 320h0M487 320h0M502 320h0M516 320h0M531 320h0M545 320h0M560 320h0M574 320h0M589 320h0M604 320h0M618 320h0M633 320h0M647 320h0M662 320h0M676 320h0M691 320h0M705 320h0M720 320h0M734 320h0M749 320h0M189 333h0M204 333h0M218 333h0M233 333h0M247 333h0M262 333h0M276 333h0M291 333h0M305 333h0M320 333h0M335 333h0M349 333h0M364 333h0M378 333h0M393 333h0M407 333h0M422 333h0M436 333h0M451 333h0M465 333h0M480 333h0M494 333h0M509 333h0M524 333h0M538 333h0M553 333h0M567 333h0M582 333h0M596 333h0M611 333h0M625 333h0M640 333h0M654 333h0M669 333h0M684 333h0M698 333h0M713 333h0M727 333h0M742 333h0M182 346h0M196 346h0M211 346h0M225 346h0M240 346h0M255 346h0M269 346h0M284 346h0M298 346h0M313 346h0M327 346h0M342 346h0M356 346h0M371 346h0M385 346h0M400 346h0M415 346h0M429 346h0M444 346h0M458 346h0M473 346h0M487 346h0M502 346h0M516 346h0M531 346h0M545 346h0M560 346h0M574 346h0M589 346h0M604 346h0M618 346h0M633 346h0M647 346h0M662 346h0M676 346h0M691 346h0M705 346h0M720 346h0M734 346h0M204 358h0M218 358h0M233 358h0M247 358h0M262 358h0M276 358h0M291 358h0M305 358h0M320 358h0M335 358h0M349 358h0M364 358h0M378 358h0M393 358h0M407 358h0M422 358h0M436 358h0M451 358h0M465 358h0M480 358h0M494 358h0M509 358h0M524 358h0M538 358h0M553 358h0M567 358h0M582 358h0M596 358h0M611 358h0M625 358h0M640 358h0M654 358h0M669 358h0M684 358h0M698 358h0M713 358h0M727 358h0M240 371h0M255 371h0M269 371h0M284 371h0M298 371h0M313 371h0M327 371h0M342 371h0M356 371h0M371 371h0M385 371h0M400 371h0M415 371h0M429 371h0M444 371h0M458 371h0M473 371h0M487 371h0M502 371h0M516 371h0M531 371h0M545 371h0M560 371h0M574 371h0M589 371h0M604 371h0M618 371h0M633 371h0M647 371h0M662 371h0M676 371h0M691 371h0M705 371h0M276 384h0M291 384h0M305 384h0M320 384h0M335 384h0M349 384h0M364 384h0M378 384h0M393 384h0M407 384h0M422 384h0M436 384h0M451 384h0M465 384h0M480 384h0M494 384h0M509 384h0M524 384h0M538 384h0M553 384h0M567 384h0M582 384h0M596 384h0M611 384h0M625 384h0M640 384h0M654 384h0M669 384h0M684 384h0M698 384h0M284 396h0M298 396h0M313 396h0M327 396h0M342 396h0M356 396h0M371 396h0M385 396h0M400 396h0M415 396h0M429 396h0M444 396h0M458 396h0M473 396h0M487 396h0M502 396h0M516 396h0M531 396h0M545 396h0M560 396h0M574 396h0M589 396h0M604 396h0M618 396h0M633 396h0M647 396h0M662 396h0M676 396h0M691 396h0M705 396h0M291 409h0M305 409h0M320 409h0M335 409h0M349 409h0M364 409h0M378 409h0M393 409h0M407 409h0M422 409h0M436 409h0M451 409h0M465 409h0M480 409h0M494 409h0M509 409h0M524 409h0M538 409h0M553 409h0M567 409h0M582 409h0M596 409h0M611 409h0M625 409h0M640 409h0M654 409h0M669 409h0M684 409h0M698 409h0M284 422h0M298 422h0M313 422h0M327 422h0M342 422h0M356 422h0M371 422h0M385 422h0M400 422h0M415 422h0M429 422h0M444 422h0M458 422h0M473 422h0M487 422h0M502 422h0M516 422h0M531 422h0M545 422h0M560 422h0M574 422h0M589 422h0M604 422h0M618 422h0M633 422h0M647 422h0M662 422h0M676 422h0M691 422h0M705 422h0M291 434h0M305 434h0M320 434h0M335 434h0M349 434h0M364 434h0M378 434h0M393 434h0M407 434h0M422 434h0M436 434h0M451 434h0M465 434h0M480 434h0M494 434h0M509 434h0M524 434h0M538 434h0M553 434h0M567 434h0M582 434h0M596 434h0M611 434h0M625 434h0M640 434h0M654 434h0M669 434h0M684 434h0M698 434h0M327 447h0M342 447h0M356 447h0M371 447h0M385 447h0M400 447h0M415 447h0M429 447h0M444 447h0M458 447h0M473 447h0M487 447h0M502 447h0M516 447h0M531 447h0M545 447h0M560 447h0M574 447h0M589 447h0M604 447h0M618 447h0M633 447h0M647 447h0M662 447h0M676 447h0M691 447h0M320 460h0M335 460h0M349 460h0M364 460h0M378 460h0M393 460h0M407 460h0M422 460h0M436 460h0M451 460h0M465 460h0M480 460h0M494 460h0M509 460h0M524 460h0M538 460h0M553 460h0M567 460h0M582 460h0M596 460h0M611 460h0M625 460h0M640 460h0M654 460h0M669 460h0M684 460h0M698 460h0M342 472h0M356 472h0M371 472h0M385 472h0M400 472h0M415 472h0M429 472h0M444 472h0M458 472h0M473 472h0M487 472h0M502 472h0M516 472h0M531 472h0M545 472h0M560 472h0M574 472h0M589 472h0M604 472h0M618 472h0M633 472h0M647 472h0M662 472h0M676 472h0M691 472h0M335 485h0M349 485h0M364 485h0M378 485h0M393 485h0M407 485h0M422 485h0M436 485h0M451 485h0M465 485h0M480 485h0M494 485h0M509 485h0M524 485h0M538 485h0M553 485h0M567 485h0M582 485h0M596 485h0M611 485h0M625 485h0M640 485h0M654 485h0M669 485h0M684 485h0M327 498h0M342 498h0M356 498h0M371 498h0M385 498h0M400 498h0M415 498h0M429 498h0M444 498h0M458 498h0M473 498h0M487 498h0M502 498h0M516 498h0M531 498h0M545 498h0M560 498h0M574 498h0M589 498h0M604 498h0M618 498h0M633 498h0M647 498h0M662 498h0M676 498h0M691 498h0M335 510h0M349 510h0M364 510h0M378 510h0M393 510h0M407 510h0M422 510h0M436 510h0M451 510h0M465 510h0M480 510h0M494 510h0M509 510h0M524 510h0M538 510h0M553 510h0M567 510h0M582 510h0M596 510h0M611 510h0M625 510h0M640 510h0M654 510h0M669 510h0M684 510h0M327 523h0M342 523h0M356 523h0M371 523h0M385 523h0M400 523h0M415 523h0M429 523h0M444 523h0M458 523h0M473 523h0M487 523h0M502 523h0M516 523h0M531 523h0M545 523h0M560 523h0M574 523h0M589 523h0M604 523h0M618 523h0M633 523h0M647 523h0M662 523h0M676 523h0M335 535h0M349 535h0M364 535h0M378 535h0M393 535h0M407 535h0M422 535h0M436 535h0M451 535h0M465 535h0M480 535h0M494 535h0M509 535h0M524 535h0M538 535h0M553 535h0M567 535h0M582 535h0M596 535h0M611 535h0M625 535h0M640 535h0M654 535h0M669 535h0M327 548h0M342 548h0M356 548h0M371 548h0M385 548h0M400 548h0M415 548h0M429 548h0M444 548h0M458 548h0M473 548h0M487 548h0M502 548h0M516 548h0M531 548h0M545 548h0M560 548h0M574 548h0M589 548h0M604 548h0M618 548h0M633 548h0M647 548h0M662 548h0M378 561h0M393 561h0M407 561h0M422 561h0M436 561h0M451 561h0M465 561h0M480 561h0M494 561h0M509 561h0M524 561h0M538 561h0M553 561h0M567 561h0M582 561h0M596 561h0M611 561h0M625 561h0M640 561h0M385 573h0M400 573h0M415 573h0M429 573h0M444 573h0M458 573h0M473 573h0M487 573h0M502 573h0M516 573h0M531 573h0M545 573h0M560 573h0M574 573h0M589 573h0M604 573h0M618 573h0M378 586h0M393 586h0M407 586h0M422 586h0M436 586h0M451 586h0M465 586h0M480 586h0M494 586h0M509 586h0M524 586h0M538 586h0M553 586h0M567 586h0M400 599h0M415 599h0M429 599h0M444 599h0M458 599h0M473 599h0M487 599h0M502 599h0M516 599h0M531 599h0M545 599h0M407 611h0M422 611h0M436 611h0M451 611h0M465 611h0M480 611h0M494 611h0M509 611h0M524 611h0M400 624h0M415 624h0M429 624h0M444 624h0M458 624h0M473 624h0M487 624h0M502 624h0M422 637h0M436 637h0M451 637h0M465 637h0M480 637h0M494 637h0M509 637h0M415 649h0M429 649h0M444 649h0M458 649h0M473 649h0M487 649h0M502 649h0M407 662h0M422 662h0M436 662h0M451 662h0M465 662h0M480 662h0M494 662h0M509 662h0M385 675h0M400 675h0M415 675h0M429 675h0M444 675h0M458 675h0M473 675h0M487 675h0M502 675h0M364 687h0M378 687h0M393 687h0M407 687h0M422 687h0M436 687h0M451 687h0M465 687h0M480 687h0M494 687h0M356 700h0M371 700h0M385 700h0M400 700h0M415 700h0M429 700h0M444 700h0M458 700h0M473 700h0M487 700h0M349 713h0M364 713h0M378 713h0M393 713h0M407 713h0M422 713h0M436 713h0M451 713h0M465 713h0M480 713h0M371 725h0M385 725h0M400 725h0M415 725h0M429 725h0M444 725h0M458 725h0M473 725h0M378 738h0M393 738h0M407 738h0M422 738h0M436 738h0M451 738h0M465 738h0M400 751h0M415 751h0M429 751h0M422 763h0M436 763h0M429 776h0" stroke="#515866" stroke-width="5.4" stroke-linecap="round" fill="none"></path>
+<g fill="none" stroke="#E9BC52" stroke-width="2" stroke-linecap="round">
+<path class="rota" d="M512 652Q546 626 553 584"></path>
+<path class="rota" d="M512 652Q499 694 461 715"></path>
+<path class="rota" d="M512 652Q478 563 392 521"></path>
+<path class="rota" d="M512 652Q560 543 527 428"></path>
+<path class="rota" d="M512 652Q551 466 715 370"></path>
+<path class="rota" d="M512 652Q550 391 786 273"></path>
+<path class="rota" d="M553 584Q595 558 608 511"></path>
+<path class="rota" d="M553 584Q571 360 715 188"></path>
+<path class="rota" d="M392 521Q396 467 362 424"></path>
+<path class="rota" d="M362 424Q308 327 204 287"></path>
+<path class="rota" d="M527 428Q561 283 515 141"></path>
+<path class="rota" d="M362 424Q363 285 283 172"></path>
+</g>
+<g fill="#F6DC98"><circle cx="553" cy="584" r="5"></circle><circle cx="461" cy="715" r="5"></circle><circle cx="608" cy="511" r="5"></circle><circle cx="527" cy="428" r="5"></circle><circle cx="362" cy="424" r="5"></circle><circle cx="392" cy="521" r="5"></circle><circle cx="715" cy="370" r="5"></circle><circle cx="786" cy="273" r="5"></circle><circle cx="715" cy="188" r="5"></circle><circle cx="515" cy="141" r="5"></circle><circle cx="283" cy="172" r="5"></circle><circle cx="204" cy="287" r="5"></circle></g>
+<circle cx="512" cy="652" r="9" fill="#FFFFFF"></circle>
+</svg>
+<canvas id="luzes" style="position: absolute; left: 5%; top: 4%; width: 94%; height: 92%; display: block"></canvas>
+</div>
+<section class="marca" style="position: relative; pointer-events: none; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 20px">
+<h1 class="assina" style="margin: 0; display: flex; align-items: center; gap: 18px">
+<svg class="simbolo" aria-hidden="true" viewBox="62 48 704 1000" style="display: block; flex: none; width: clamp(54px, 4.6vw, 82px); height: auto">
+<defs>
+<linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="165" y1="420" x2="745" y2="140"><stop offset="0" stop-color="#C08A22"></stop><stop offset="0.35" stop-color="#E3B646"></stop><stop offset="0.76" stop-color="#FFF3BC"></stop><stop offset="1" stop-color="#E2B03C"></stop></linearGradient>
+<linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="165" y1="560" x2="515" y2="560"><stop offset="0" stop-color="#D39E30"></stop><stop offset="0.22" stop-color="#FFE999"></stop><stop offset="0.5" stop-color="#D8A535"></stop><stop offset="1" stop-color="#A87318"></stop></linearGradient>
+<linearGradient id="p1" gradientUnits="userSpaceOnUse" x1="410" y1="470" x2="728" y2="470"><stop offset="0" stop-color="#4A515B"></stop><stop offset="0.6" stop-color="#7D858F"></stop><stop offset="1" stop-color="#F1F3F5"></stop></linearGradient>
+<linearGradient id="p2" gradientUnits="userSpaceOnUse" x1="80" y1="800" x2="750" y2="640"><stop offset="0" stop-color="#4A515B"></stop><stop offset="0.24" stop-color="#D3D7DC"></stop><stop offset="0.36" stop-color="#737B86"></stop><stop offset="1" stop-color="#353B44"></stop></linearGradient>
+</defs>
+<path d="M410 472L622 358L728 414V588L626 540L548 556Z" fill="url(#p1)"></path>
+<path d="M80 650L236 742L612 556L750 622V672L80 1030Z" fill="url(#p2)"></path>
+<path d="M80 1030L750 672" stroke="#D9A93A" stroke-width="13" stroke-linecap="round"></path>
+<path d="M165 384L196 354L745 60V336L650 276L335 446L165 470Z" fill="url(#g1)"></path>
+<path d="M165 466L335 444L515 560L286 694L165 604Z" fill="url(#g2)"></path>
+</svg>
+
+<svg class="nome" role="img" aria-label="Stractton Group" viewBox="0 0 955 226" style="display: block; width: clamp(220px, 21.5vw, 400px); height: auto">
+<defs><linearGradient id="ouro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE9A8"></stop><stop offset="0.38" stop-color="#F0C458"></stop><stop offset="0.72" stop-color="#D29A2E"></stop><stop offset="1" stop-color="#B97A1B"></stop></linearGradient>
+<linearGradient id="prata" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F4F5F7"></stop><stop offset="1" stop-color="#A3A9B4"></stop></linearGradient></defs>
+<path d="M57 144.8Q40.2 144.8 24.8 140.3Q9.4 135.8 0 128.6L11 104.2Q20 110.6 32.3 114.7Q44.6 118.8 57.2 118.8Q66.8 118.8 72.7 116.9Q78.6 115 81.4 111.6Q84.2 108.2 84.2 103.8Q84.2 98.2 79.8 94.9Q75.4 91.6 68.2 89.5Q61 87.4 52.3 85.5Q43.6 83.6 34.9 80.8Q26.2 78 19 73.6Q11.8 69.2 7.3 62Q2.8 54.8 2.8 43.6Q2.8 31.6 9.3 21.7Q15.8 11.8 28.9 5.9Q42 0 61.8 0Q75 0 87.8 3.1Q100.6 6.2 110.4 12.4L100.4 37Q90.6 31.4 80.8 28.7Q71 26 61.6 26Q52.2 26 46.2 28.2Q40.2 30.4 37.6 33.9Q35 37.4 35 42Q35 47.4 39.4 50.7Q43.8 54 51 56Q58.2 58 66.9 60Q75.6 62 84.3 64.6Q93 67.2 100.2 71.6Q107.4 76 111.9 83.2Q116.4 90.4 116.4 101.4Q116.4 113.2 109.8 123Q103.2 132.8 90.1 138.8Q77 144.8 57 144.8ZM180.4 144Q161.4 144 150.8 134.3Q140.2 124.6 140.2 105.4V11H171.4V105Q171.4 111.8 175 115.5Q178.6 119.2 184.8 119.2Q192.2 119.2 197.4 115.2L205.8 137.2Q201 140.6 194.3 142.3Q187.6 144 180.4 144ZM123.6 58.8V34.8H198.2V58.8ZM223.4 142.4V34.8H253.2V65.2L249 56.4Q253.8 45 264.4 39.1Q275 33.2 290.2 33.2V62Q288.2 61.8 286.6 61.7Q285 61.6 283.2 61.6Q270.4 61.6 262.5 68.9Q254.6 76.2 254.6 91.6V142.4ZM367.8 142.4V121.4L365.8 116.8V79.2Q365.8 69.2 359.7 63.6Q353.6 58 341 58Q332.4 58 324.1 60.7Q315.8 63.4 310 68L298.8 46.2Q307.6 40 320 36.6Q332.4 33.2 345.2 33.2Q369.8 33.2 383.4 44.8Q397 56.4 397 81V142.4ZM335 144Q322.4 144 313.4 139.7Q304.4 135.4 299.6 128Q294.8 120.6 294.8 111.4Q294.8 101.8 299.5 94.6Q304.2 87.4 314.4 83.3Q324.6 79.2 341 79.2H369.6V97.4H344.4Q333.4 97.4 329.3 101Q325.2 104.6 325.2 110Q325.2 116 329.9 119.5Q334.6 123 342.8 123Q350.6 123 356.8 119.3Q363 115.6 365.8 108.4L370.6 122.8Q367.2 133.2 358.2 138.6Q349.2 144 335 144ZM478 144Q460.6 144 447 136.9Q433.4 129.8 425.7 117.2Q418 104.6 418 88.6Q418 72.4 425.7 59.9Q433.4 47.4 447 40.3Q460.6 33.2 478 33.2Q495 33.2 507.6 40.3Q520.2 47.4 526.2 60.6L502 73.6Q497.8 66 491.5 62.4Q485.2 58.8 477.8 58.8Q469.8 58.8 463.4 62.4Q457 66 453.3 72.6Q449.6 79.2 449.6 88.6Q449.6 98 453.3 104.6Q457 111.2 463.4 114.8Q469.8 118.4 477.8 118.4Q485.2 118.4 491.5 114.9Q497.8 111.4 502 103.6L526.2 116.8Q520.2 129.8 507.6 136.9Q495 144 478 144ZM589.8 144Q570.8 144 560.2 134.3Q549.6 124.6 549.6 105.4V11H580.8V105Q580.8 111.8 584.4 115.5Q588 119.2 594.2 119.2Q601.6 119.2 606.8 115.2L615.2 137.2Q610.4 140.6 603.7 142.3Q597 144 589.8 144ZM533 58.8V34.8H607.6V58.8ZM674.4 144Q655.4 144 644.8 134.3Q634.2 124.6 634.2 105.4V11H665.4V105Q665.4 111.8 669 115.5Q672.6 119.2 678.8 119.2Q686.2 119.2 691.4 115.2L699.8 137.2Q695 140.6 688.3 142.3Q681.6 144 674.4 144ZM617.6 58.8V34.8H692.2V58.8ZM765.2 144Q748 144 734.7 136.8Q721.4 129.6 713.7 117.1Q706 104.6 706 88.6Q706 72.4 713.7 59.9Q721.4 47.4 734.7 40.3Q748 33.2 765.2 33.2Q782.2 33.2 795.6 40.3Q809 47.4 816.6 59.8Q824.2 72.2 824.2 88.6Q824.2 104.6 816.6 117.1Q809 129.6 795.6 136.8Q782.2 144 765.2 144ZM765.2 118.4Q773 118.4 779.2 114.8Q785.4 111.2 789 104.5Q792.6 97.8 792.6 88.6Q792.6 79.2 789 72.6Q785.4 66 779.2 62.4Q773 58.8 765.2 58.8Q757.4 58.8 751.2 62.4Q745 66 741.3 72.6Q737.6 79.2 737.6 88.6Q737.6 97.8 741.3 104.5Q745 111.2 751.2 114.8Q757.4 118.4 765.2 118.4ZM845 142.4V34.8H874.8V64.6L869.2 55.6Q875 44.8 885.8 39Q896.6 33.2 910.4 33.2Q923.2 33.2 933.3 38.3Q943.4 43.4 949.2 53.9Q955 64.4 955 80.8V142.4H923.8V85.6Q923.8 72.6 918.1 66.4Q912.4 60.2 902 60.2Q894.6 60.2 888.7 63.3Q882.8 66.4 879.5 72.8Q876.2 79.2 876.2 89.2V142.4Z" fill="url(#ouro)"></path>
+<path d="M338 226.3Q332.6 226.3 328 224.6Q323.5 222.8 320.2 219.6Q316.8 216.4 314.9 212.1Q313.1 207.7 313.1 202.6Q313.1 197.4 314.9 193.1Q316.8 188.7 320.2 185.5Q323.6 182.3 328.1 180.5Q332.7 178.8 338.1 178.8Q344 178.8 348.7 180.7Q353.4 182.6 356.6 186.3L351.2 191.6Q348.5 188.9 345.4 187.6Q342.3 186.3 338.5 186.3Q334.9 186.3 331.8 187.5Q328.7 188.7 326.4 190.9Q324.2 193.1 323 196Q321.7 199 321.7 202.6Q321.7 206.1 323 209Q324.2 212 326.4 214.2Q328.7 216.4 331.7 217.6Q334.7 218.8 338.4 218.8Q341.9 218.8 345.1 217.7Q348.3 216.6 351.2 214L356.1 220.4Q352.4 223.4 347.6 224.8Q342.9 226.3 338 226.3ZM356.1 220.4 347.9 219.3V202H356.1ZM387.3 225.7V179.5H406.3Q415.5 179.5 420.8 183.8Q426 188.2 426 195.9Q426 201 423.6 204.6Q421.3 208.3 416.9 210.2Q412.5 212.2 406.3 212.2H392.1L395.9 208.3V225.7ZM417.6 225.7 405.9 208.9H415.1L426.8 225.7ZM395.9 209.2 392.1 205.1H406Q411.6 205.1 414.5 202.7Q417.4 200.3 417.4 195.9Q417.4 191.5 414.5 189.1Q411.6 186.7 406 186.7H392.1L395.9 182.5ZM477.2 226.3Q471.8 226.3 467.3 224.5Q462.7 222.8 459.4 219.6Q456 216.4 454.1 212Q452.3 207.7 452.3 202.6Q452.3 197.4 454.1 193.1Q456 188.8 459.4 185.6Q462.7 182.4 467.3 180.6Q471.8 178.8 477.2 178.8Q482.6 178.8 487.1 180.6Q491.6 182.4 495 185.6Q498.4 188.8 500.2 193.1Q502.1 197.4 502.1 202.6Q502.1 207.7 500.2 212.1Q498.4 216.4 495 219.6Q491.6 222.8 487.1 224.5Q482.6 226.3 477.2 226.3ZM477.2 218.8Q480.7 218.8 483.6 217.6Q486.6 216.4 488.8 214.2Q491 212 492.2 209.1Q493.4 206.1 493.4 202.6Q493.4 199 492.2 196.1Q491 193.1 488.8 190.9Q486.6 188.7 483.6 187.5Q480.7 186.3 477.2 186.3Q473.7 186.3 470.7 187.5Q467.8 188.7 465.6 190.9Q463.4 193.1 462.2 196.1Q460.9 199 460.9 202.6Q460.9 206.1 462.2 209Q463.4 212 465.6 214.2Q467.7 216.4 470.7 217.6Q473.7 218.8 477.2 218.8ZM551 226.3Q541.5 226.3 536.1 221Q530.8 215.6 530.8 205.5V179.5H539.3V205.2Q539.3 212.3 542.4 215.6Q545.5 218.8 551.1 218.8Q556.7 218.8 559.7 215.6Q562.8 212.3 562.8 205.2V179.5H571.2V205.5Q571.2 215.6 565.8 221Q560.5 226.3 551 226.3ZM603.2 225.7V179.5H622.2Q628.4 179.5 632.8 181.4Q637.2 183.4 639.5 187.1Q641.9 190.8 641.9 195.9Q641.9 201 639.5 204.7Q637.2 208.4 632.8 210.3Q628.4 212.3 622.2 212.3H608L611.8 208.3V225.7ZM611.8 209.2 608 205.1H621.8Q627.5 205.1 630.4 202.7Q633.3 200.3 633.3 195.9Q633.3 191.5 630.4 189.1Q627.5 186.7 621.8 186.7H608L611.8 182.5Z" fill="url(#prata)"></path>
+</svg>
+</h1>
+<p class="frase" style="margin: 0; font-size: 20px; line-height: 1.45; color: #D5D9E1; max-width: 270px">Gestão de fretes com precisão e controle.</p>
+</div>
+</section>
+<main class="painel" style="position: relative; flex: 0 0 440px; box-sizing: border-box; align-self: center; padding: 48px 40px 32px; display: flex; flex-direction: column; align-items: center; gap: 28px; background: #171A20; border: 1px solid #2D323C; border-radius: 12px">
+<div style="width: 100%; max-width: 400px; margin: auto 0">
+<form id="form-login" method="post" action="/login" novalidate style="display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px">
+<h2 style="margin: 0; font-size: 34px; line-height: 1.15; font-weight: 700; font-stretch: 108%; letter-spacing: -0.01em">Acesse sua conta</h2>
+<p style="margin: 0; font-size: 17px; line-height: 1.5; color: #B4B9C4">Entre com seu e-mail e senha.</p>
+</div>
+<p id="ok-login" class="oculto" role="status" style="margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; color: #86D9A6"></p>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="email" style="font-size: 15px; font-weight: 600">E-mail</label>
+<input class="campo" id="email" name="email" type="email" autocomplete="username" placeholder="nome@empresa.com.br" style="box-sizing: border-box; width: 100%; height: 54px; padding: 0 16px; border: 1.5px solid #6C727E; border-radius: 6px; background: #0D0F13; font: 400 17px Archivo, Arial, sans-serif; color: #FFFFFF">
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="senha" style="font-size: 15px; font-weight: 600">Senha</label>
+<div style="position: relative">
+<input class="campo" id="senha" name="senha" type="password" autocomplete="current-password" style="box-sizing: border-box; width: 100%; height: 54px; padding: 0 98px 0 16px; border: 1.5px solid #6C727E; border-radius: 6px; background: #0D0F13; font: 400 17px Archivo, Arial, sans-serif; color: #FFFFFF">
+<button id="ver-senha" class="txt" type="button" aria-controls="senha" style="position: absolute; right: 5px; top: 5px; height: 44px; padding: 0 12px; border: 0; border-radius: 4px; background: transparent; font: 600 15px Archivo, Arial, sans-serif; color: #B4B9C4; cursor: pointer">Mostrar</button>
+</div>
+<p id="aviso-caps" class="oculto" style="margin: 0; font-size: 15px; color: #EBC469">Caps Lock está ativado.</p>
+</div>
+<p id="erro-login" class="oculto" role="alert" style="margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; color: #FF9C8F"></p>
+<button id="btn-entrar" class="btn" type="submit" style="height: 56px; margin-top: 4px; border: 0; border-radius: 6px; background: #D9A93A; font: 700 17px Archivo, Arial, sans-serif; color: #17181B; cursor: pointer">Entrar na plataforma</button>
+<button class="txt" type="button" id="abre-recuperar" style="align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: transparent; font: 600 16px Archivo, Arial, sans-serif; color: #EBC469; text-decoration: underline; text-underline-offset: 4px; cursor: pointer">Esqueci minha senha</button>
+</form>
+<form id="form-recuperar" class="oculto" method="post" action="/esqueci-senha" novalidate style="display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px">
+<h2 style="margin: 0; font-size: 34px; line-height: 1.15; font-weight: 700; font-stretch: 108%; letter-spacing: -0.01em">Recupere sua senha</h2>
+<p style="margin: 0; font-size: 17px; line-height: 1.5; color: #B4B9C4">Informe o e-mail da sua conta para receber o link de redefinição.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="email2" style="font-size: 15px; font-weight: 600">E-mail</label>
+<input class="campo" id="email2" name="email" type="email" autocomplete="username" placeholder="nome@empresa.com.br" style="box-sizing: border-box; width: 100%; height: 54px; padding: 0 16px; border: 1.5px solid #6C727E; border-radius: 6px; background: #0D0F13; font: 400 17px Archivo, Arial, sans-serif; color: #FFFFFF">
+</div>
+<p id="erro-recuperar" class="oculto" role="alert" style="margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; color: #FF9C8F"></p>
+<p id="ok-recuperar" class="oculto" role="status" style="margin: 0; font-size: 15px; line-height: 1.45; font-weight: 500; color: #86D9A6">Se este e-mail tiver uma conta, o link chega em instantes. Confira também o spam.</p>
+<button class="btn" type="submit" style="height: 56px; margin-top: 4px; border: 0; border-radius: 6px; background: #D9A93A; font: 700 17px Archivo, Arial, sans-serif; color: #17181B; cursor: pointer">Enviar link</button>
+<button class="txt" type="button" id="volta-login" style="align-self: center; min-height: 44px; padding: 0 12px; border: 0; background: transparent; font: 600 16px Archivo, Arial, sans-serif; color: #EBC469; text-decoration: underline; text-underline-offset: 4px; cursor: pointer">Voltar ao login</button>
+</form>
+</div>
+<p style="margin: 0; font-size: 14px; color: #969CA8">© 2026 Stractton Group</p>
+</main>
+</div>
+<script>
+/* ============================================================
+   Integração com o sistema. A senha é validada só no servidor
+   (POST /login, por HTTPS). Ela não é guardada no navegador
+   (nem localStorage, nem cookie, nem URL) e não é registrada em log.
+   ============================================================ */
+async function chamarServidor(url, dados) {
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+      body: new URLSearchParams(dados).toString()
+    });
+  } catch (e) {
+    throw new Error('Não foi possível conectar. Verifique sua internet e tente novamente.');
+  }
+  let corpo = {};
+  try { corpo = await resp.json(); } catch (e) { /* resposta sem JSON */ }
+  if (!resp.ok || !corpo.ok) {
+    throw new Error(corpo.erro || (resp.status === 429
+      ? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'
+      : 'Não foi possível concluir agora. Tente novamente em instantes.'));
+  }
+  return corpo;
+}
+async function autenticar(email, senha) {
+  const r = await chamarServidor('/login', { email: email, senha: senha });
+  window.location.replace(r.redirect || '/');
+  await new Promise(function () {}); // mantém o botão bloqueado até a página inicial abrir
+}
+async function solicitarRedefinicao(email) {
+  await chamarServidor('/esqueci-senha', { email: email });
+}
+
+/* ---------- Formulários ---------- */
+const $ = (id) => document.getElementById(id);
+const mostra = (el, sim) => el.classList.toggle('oculto', !sim);
+const erro = (id, texto) => { $(id).textContent = texto || ''; mostra($(id), !!texto); };
+const emailValido = (v) => /^\S+@\S+\.\S+$/.test(v.trim());
+const ERRO_EMAIL = 'Digite um e-mail completo, como nome@empresa.com.br.';
+let carregando = false;
+
+$('form-login').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  if (carregando) return;
+  const email = $('email').value.trim(), senha = $('senha').value;
+  mostra($('ok-login'), false);
+  if (!emailValido(email)) { erro('erro-login', ERRO_EMAIL); $('email').focus(); return; }
+  if (!senha) { erro('erro-login', 'Digite sua senha para entrar.'); $('senha').focus(); return; }
+  erro('erro-login'); carregando = true;
+  $('btn-entrar').disabled = true; $('btn-entrar').textContent = 'Entrando…';
+  try { await autenticar(email, senha); }
+  catch (e) { erro('erro-login', e.message); $('senha').value = ''; $('senha').focus(); }
+  finally { carregando = false; $('btn-entrar').disabled = false; $('btn-entrar').textContent = 'Entrar na plataforma'; }
+});
+$('form-recuperar').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const email = $('email2').value.trim();
+  mostra($('ok-recuperar'), false);
+  if (!emailValido(email)) { erro('erro-recuperar', ERRO_EMAIL); $('email2').focus(); return; }
+  erro('erro-recuperar');
+  try { await solicitarRedefinicao(email); mostra($('ok-recuperar'), true); }
+  catch (e) { erro('erro-recuperar', e.message); }
+});
+const troca = (recuperar) => {
+  mostra($('form-login'), !recuperar); mostra($('form-recuperar'), recuperar);
+  if (recuperar) $('email2').value = $('email').value;
+  $(recuperar ? 'email2' : 'email').focus();
+};
+$('abre-recuperar').addEventListener('click', () => troca(true));
+$('volta-login').addEventListener('click', () => troca(false));
+$('ver-senha').addEventListener('click', () => {
+  const ver = $('senha').type === 'password';
+  $('senha').type = ver ? 'text' : 'password'; $('ver-senha').textContent = ver ? 'Ocultar' : 'Mostrar';
+});
+$('senha').addEventListener('keyup', (ev) => mostra($('aviso-caps'), !!(ev.getModifierState && ev.getModifierState('CapsLock'))));
+
+/* Mensagens vindas de outras telas (ex.: depois de trocar a senha) */
+(function () {
+  const p = new URLSearchParams(location.search);
+  if (p.get('senha') === 'ok') { $('ok-login').textContent = 'Senha alterada com sucesso! Entre com a nova senha.'; mostra($('ok-login'), true); }
+  if (p.get('erro')) erro('erro-login', 'E-mail ou senha incorretos.');
+  if (p.has('senha') || p.has('erro')) history.replaceState(null, '', '/login');
+})();
+
+/* ---------- Animação do mapa ---------- */
+(function (cv) {
+    const mapa = cv.parentNode, g = cv.getContext('2d');
+    const pontos = [...mapa.querySelector('.pontos').getAttribute('d').matchAll(/M(\S+) (\S+?)h0/g)]
+      .map((m, i) => ({ x: +m[1], y: +m[2], f: (i * 2.399) % 6.283, v: 0.5 + ((i * 7) % 10) / 9 }));
+    const base = { x: 512, y: 652 };
+    pontos.forEach((p) => { p.d = Math.hypot(p.x - base.x, p.y - base.y); });
+    const rotas = [...mapa.querySelectorAll('.rota')].map((r, i) => {
+      const c = r.getTotalLength(), pts = [];
+      for (let k = 0; k <= 100; k++) { const q = r.getPointAtLength((c * k) / 100); pts.push([q.x, q.y]); }
+      return { pts, dur: 1.6 + c / 190, ini: (i * 0.83) % 4 };
+    });
+    const calmo = matchMedia('(prefers-reduced-motion: reduce)');
+    const mouse = { x: -999, y: -999, on: 0, alvo: 0 };
+    let quadro = 0, t = 0, antes = 0, rapido = 1;
+    const desenha = () => {
+      const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (!w || !h) return;
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      const e = Math.min(w / 820, h / 800), ox = w - 820 * e + 10 * e, oy = (h - 800 * e) / 2;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+      g.setTransform(dpr * e, 0, 0, dpr * e, ox * dpr, oy * dpr);
+      const o1 = (t * 190) % 1000, o2 = (t * 190 + 500) % 1000;
+      for (const p of pontos) {
+        let l = 0;
+        for (const o of [o1, o2]) {
+          const a = o - p.d;
+          if (a > -14 && a < 120) l = Math.max(l, (a < 0 ? 1 + a / 14 : 1 - a / 120) * (1 - o / 1080));
+        }
+        const c = Math.sin(t * p.v + p.f); if (c > 0.93) l = Math.max(l, (c - 0.93) * 11);
+        if (mouse.on > 0.02) { const m = Math.hypot(p.x - mouse.x, p.y - mouse.y); if (m < 110) l = Math.max(l, (1 - m / 110) * 1.1 * mouse.on); }
+        if (l < 0.04) continue;
+        l = Math.min(1, l); g.globalAlpha = l; g.fillStyle = l > 0.8 ? '#FFEDB5' : '#E9B94A';
+        g.beginPath(); g.arc(p.x, p.y, 2.7 + l * 1.7, 0, 6.3); g.fill();
+      }
+      g.lineCap = 'round';
+      for (const r of rotas) {
+        const ciclo = r.dur + 1.1, q = (t + r.ini) % ciclo, k = q / r.dur, fim = r.pts[100];
+        if (k <= 1.25) for (let j = 0; j < 24; j++) {
+          const n = Math.floor(k * 100) - j; if (n < 1 || n > 100) continue;
+          g.globalAlpha = Math.pow(1 - j / 24, 1.6); g.strokeStyle = j < 4 ? '#FFFFFF' : '#FFD873'; g.lineWidth = 5.5 * (1 - j / 30);
+          g.beginPath(); g.moveTo(r.pts[n - 1][0], r.pts[n - 1][1]); g.lineTo(r.pts[n][0], r.pts[n][1]); g.stroke();
+        }
+        if (k < 1) { const c = r.pts[Math.floor(k * 100)]; g.globalAlpha = 0.13; g.fillStyle = '#FFD873'; g.beginPath(); g.arc(c[0], c[1], 13, 0, 6.3); g.fill(); }
+        else { const z = (q - r.dur) / 1.1; g.globalAlpha = 1 - z; g.strokeStyle = '#FFE08A'; g.lineWidth = 2.5; g.beginPath(); g.arc(fim[0], fim[1], 6 + z * 26, 0, 6.3); g.stroke(); }
+      }
+      for (const a of [0, 0.5]) { const z = (t / 2.6 + a) % 1; g.globalAlpha = (1 - z) * 0.9; g.strokeStyle = '#F6CF6A'; g.lineWidth = 2.5; g.beginPath(); g.arc(base.x, base.y, 10 + z * 44, 0, 6.3); g.stroke(); }
+      g.globalAlpha = 1;
+    };
+    const passo = (agora) => {
+      const dt = Math.min(0.05, (agora - antes) / 1000 || 0); antes = agora;
+      rapido += ((!carregando ? 1 : 2.6) - rapido) * 0.06;
+      mouse.on += (mouse.alvo - mouse.on) * 0.1; t += dt * rapido;
+      desenha(); quadro = requestAnimationFrame(passo);
+    };
+    const comeca = () => { cancelAnimationFrame(quadro); if (calmo.matches) { t = 2.4; desenha(); } else quadro = requestAnimationFrame(passo); };
+    const move = (ev) => {
+      const b = cv.getBoundingClientRect(); if (!b.width) return;
+      const z = cv.clientWidth / b.width, w = cv.clientWidth, h = cv.clientHeight, e = Math.min(w / 820, h / 800);
+      mouse.x = ((ev.clientX - b.left) * z - (w - 820 * e + 10 * e)) / e; mouse.y = ((ev.clientY - b.top) * z - (h - 800 * e) / 2) / e; mouse.alvo = 1;
+    };
+    const sai = () => { mouse.alvo = 0; };
+    const medida = new ResizeObserver(() => { if (calmo.matches) desenha(); });
+    medida.observe(cv); calmo.addEventListener('change', comeca);
+    window.addEventListener('pointermove', move); document.documentElement.addEventListener('pointerleave', sai);
+    comeca();
+})($('luzes'));
+</script>
+</body>
+</html>

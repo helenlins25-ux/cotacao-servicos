@@ -384,6 +384,13 @@ function html(res, body, status = 200) {
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(body);
 }
+function querJson(req) {
+  return /application\/json/i.test(String(req.headers.accept || ''));
+}
+function jsonResp(res, status, obj, extra = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra });
+  res.end(JSON.stringify(obj));
+}
 function redirect(res, location) {
   res.writeHead(302, { Location: location });
   res.end();
@@ -736,18 +743,20 @@ async function handler(req, res) {
 
     // ---- GET /login : mostra a tela de login ----
     if (metodo === 'GET' && ehLogin) {
-      const senhaOk = url.searchParams.get('senha') === 'ok';
       if (sessao) return redirect(res, '/');
-      return html(res, views.paginaLogin(url.searchParams.get('erro') ? 'E-mail ou senha incorretos.' : null, senhaOk ? 'Senha alterada com sucesso! Entre com a nova senha.' : null));
+      res.setHeader('Cache-Control', 'no-store');
+      return html(res, views.paginaLogin());
     }
     // ---- POST /login : autentica ----
     if (metodo === 'POST' && ehLogin) {
       const body = await lerBody(req);
       const u = await usuarios.porEmail(body.email || '');
       if (!u || !auth.verificarSenha(body.senha || '', u.senha_hash)) {
+        if (querJson(req)) return jsonResp(res, 401, { ok: false, erro: 'E-mail ou senha incorretos.' });
         return redirect(res, '/login?erro=1');
       }
       const sid = auth.criarSessao(u);
+      if (querJson(req)) return jsonResp(res, 200, { ok: true, redirect: '/' }, { 'Set-Cookie': auth.cookieSessao(sid) });
       res.writeHead(302, { 'Set-Cookie': auth.cookieSessao(sid), Location: '/' });
       return res.end();
     }
@@ -758,7 +767,7 @@ async function handler(req, res) {
         const b = await lerBody(req);
         const email = String(b.email || '').trim().toLowerCase().slice(0, 150);
         // resposta sempre igual (nao revela se o e-mail existe)
-        const resposta = () => html(res, views.paginaEsqueciSenha({ enviado: true }));
+        const resposta = () => (querJson(req) ? jsonResp(res, 200, { ok: true }) : html(res, views.paginaEsqueciSenha({ enviado: true })));
         if (limiteSenhaExcedido(`ip:${ipDe(req)}`, 8) || (email && limiteSenhaExcedido(`em:${email}`, 3))) return resposta();
         const u = email ? await usuarios.porEmail(email) : null;
         if (u) {
