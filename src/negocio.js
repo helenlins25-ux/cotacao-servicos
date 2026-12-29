@@ -38,7 +38,7 @@ export function percentualFaturamentoDe(cotacao) {
 // Historico importado: o "frete sem Profit" da planilha ja vem sem o profit, entao nao desconta de novo.
 export function baseFreteDe(cotacao) {
   const frete = Number(cotacao.valor_fechado || 0);
-  if (cotacao.registro_historico === 'sim') return frete;
+  if (cotacao.registro_historico === 'sim' && cotacao.lancamento_manual !== 'sim') return frete;
   return Math.max(0, frete - Number(cotacao.comissao_variavel || 0));
 }
 
