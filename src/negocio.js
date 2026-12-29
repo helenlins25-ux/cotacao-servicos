@@ -221,8 +221,9 @@ export async function calcularFinanceiro(tz = -3) {
 // Soma os cartoes do topo da aba Contas a receber para QUALQUER lista de itens (todos ou filtrados).
 // ymAlvo = mes (AAAA-MM) usado em "vence no mes".
 export function totaisFinanceiro(itens, ymAlvo) {
-  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, liquidoAposIR: 0, atrasado: 0, venceNoMes: 0 };
+  const t = { aReceber: 0, recebido: 0, aPagar: 0, pago: 0, bruto: 0, ir: 0, liquidoAposIR: 0, atrasado: 0, venceNoMes: 0, profitParceiro: 0 };
   for (const i of itens) {
+    t.profitParceiro += Number(i.bonificacao || 0);
     if (i.recebido) t.recebido += i.bruto; else {
       t.aReceber += i.bruto;
       if (i.atrasado) t.atrasado += i.bruto;

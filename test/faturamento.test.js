@@ -44,3 +44,13 @@ test('cartões do Contas a receber somam só a lista recebida (geral ou filtrada
   const soAbril = totaisFinanceiro([itens[0]], '2026-04');
   assert.deepEqual([soAbril.bruto, soAbril.aReceber, soAbril.atrasado], [100, 0, 0]);
 });
+
+test('bruto − IR − profit do parceiro = líquido nos totais', () => {
+  const itens = [
+    { bruto: 1000, ir: 100, bonificacao: 300, liquidoAposIR: 600, recebido: false, atrasado: false, vencimento: '2026-05-10', temBonif: true, bonifPaga: false },
+    { bruto: 500, ir: 50, bonificacao: 0, liquidoAposIR: 450, recebido: true, atrasado: false, vencimento: '2026-05-10', temBonif: false, bonifPaga: false },
+  ];
+  const t = totaisFinanceiro(itens, '2026-05');
+  assert.equal(t.profitParceiro, 300);
+  assert.equal(t.bruto - t.ir - t.profitParceiro, t.liquidoAposIR);
+});

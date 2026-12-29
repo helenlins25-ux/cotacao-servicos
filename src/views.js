@@ -1353,6 +1353,7 @@ export function paginaFinanceiro(fin, msg, filtros = {}, opcoes = {}) {
     <div class="kpis">
       <div class="kpi roxo"><div class="n">${fmtMoeda(totais.bruto)}</div><div class="l">Faturamento bruto</div></div>
       <div class="kpi amar"><div class="n">${fmtMoeda(totais.ir)}</div><div class="l">Imposto de renda (10% do bruto)</div></div>
+      <div class="kpi amar"><div class="n">${fmtMoeda(totais.profitParceiro)}</div><div class="l">Profit do parceiro (pago ou a pagar)</div></div>
       <div class="kpi verd"><div class="n">${fmtMoeda(totais.liquidoAposIR)}</div><div class="l">Líquido (bruto − IR − profit do parceiro)</div></div>
     </div>
     <br>
