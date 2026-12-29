@@ -41,6 +41,8 @@ test('cartões do Contas a receber somam só a lista recebida (geral ou filtrada
   ];
   const geral = totaisFinanceiro(itens, '2026-05');
   assert.deepEqual([geral.bruto, geral.recebido, geral.aReceber, geral.atrasado, geral.venceNoMes, geral.pago], [140, 100, 40, 40, 40, 5]);
+  assert.equal(geral.aReceberLiquido, 36);
+  assert.equal(geral.recebidoLiquido, 85);
   const soAbril = totaisFinanceiro([itens[0]], '2026-04');
   assert.deepEqual([soAbril.bruto, soAbril.aReceber, soAbril.atrasado], [100, 0, 0]);
 });
