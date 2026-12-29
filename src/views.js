@@ -95,14 +95,14 @@ function layout(title, body, externo = false) {
     : item('/', 'dashboard', 'Dashboard', /^\/$/)
       + item('/cotacoes', 'cotacoes', 'Cotações', /^\/cotacoes(\/\d+.*)?$/)
       + item('/cotacoes/nova', 'mais', 'Nova cotação', /^\/cotacoes\/nova$/)
-      + item('/operacoes/nova', 'lapis', 'Lançar operação', /^\/operacoes\/nova$/)
       + item('/solicitacoes', 'inbox', `Solicitações${ctx.solicitacoesNovas ? ` <span class="badge-menu">${ctx.solicitacoesNovas}</span>` : ''}`, /^\/solicitacoes/)
       + item('/financeiro', 'carteira', 'Financeiro', /^\/financeiro(\/(contas|indicadores|relatorio))?$/)
       + item('/parceiros', 'caminhao', 'Parceiros', /^\/parceiros/);
   const ehAdm = _usuarioAtual && _usuarioAtual.perfil === 'adm';
   const inicial = String(_usuarioAtual?.nome || '?').trim().charAt(0).toUpperCase() || '?';
+  const itemLancar = item('/operacoes/nova', 'lapis', 'Lançar operação', /^\/operacoes\/(nova|lote)/);
   const opcoesAdministracao = ehAdm
-    ? `<div class="rodape-titulo">Administração</div>${item('/usuarios', 'usuarios', 'Usuários', /^\/usuarios/)}${item('/admin/importar', 'importar', 'Importar histórico', /^\/admin\/importar/)}${item('/admin/dados', 'lixeira', 'Limpar dados', /^\/admin\/dados/)}` : '';
+    ? `<div class="rodape-titulo">Administração</div>${item('/usuarios', 'usuarios', 'Usuários', /^\/usuarios/)}${itemLancar}${item('/admin/importar', 'importar', 'Importar histórico', /^\/admin\/importar/)}${item('/admin/dados', 'lixeira', 'Limpar dados', /^\/admin\/dados/)}` : '';
   const acoesConta = _usuarioAtual
     ? `<div class="rodape-acoes"><a href="/minha-senha" class="${/^\/minha-senha/.test(caminho) ? 'ativo' : ''}" title="Minha senha"><span class="acao-ico">${ic('chave')}</span><span class="acao-text">Minha senha</span></a><a href="/logout" title="Sair"><span class="acao-ico">${ic('sair')}</span><span class="acao-text">Sair</span></a></div>` : '';
   // Barra superior: trilha da página, data de Brasília e atalho principal do módulo
@@ -115,7 +115,7 @@ function layout(title, body, externo = false) {
         <button type="button" class="usuario" onclick="toggleUserOptions(this)" aria-expanded="false" aria-controls="opcoes-usuario" title="Abrir opções de ${esc(_usuarioAtual.nome)}">
           <div class="avatar">${esc(inicial)}</div><div class="u-txt"><strong>${esc(_usuarioAtual.nome)}</strong><span>${ehAdm ? 'Administrador' : 'Comercial'}</span></div><span class="usuario-seta" aria-hidden="true">${ic('baixo')}</span>
         </button>
-        <div class="user-options" id="opcoes-usuario">${opcoesAdministracao}${acoesConta}</div>` : '';
+        <div class="user-options" id="opcoes-usuario">${opcoesAdministracao || `<div class="rodape-titulo">Lançamentos</div>${itemLancar}`}${acoesConta}</div>` : '';
 
   return `<!DOCTYPE html>
 <html lang="pt-br">
