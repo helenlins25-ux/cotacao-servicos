@@ -261,6 +261,13 @@ function layout(title, body, externo = false) {
       background:var(--ouro); box-shadow:0 0 0 3px #fff,0 0 0 4px rgba(201,165,74,.35); }
 
     /* ---------- Tabelas ---------- */
+    .col-oculta { display:none; }
+    .colunas-menu { position:relative; display:inline-block; }
+    .colunas-menu summary { list-style:none; cursor:pointer; }
+    .colunas-menu summary::-webkit-details-marker { display:none; }
+    .colunas-caixa { position:absolute; right:0; top:calc(100% + 6px); z-index:30; background:#fff; border:1px solid var(--linha); border-radius:12px; box-shadow:0 12px 30px rgba(0,0,0,.15); padding:14px; min-width:220px; display:flex; flex-direction:column; gap:6px; }
+    .colunas-caixa label { display:flex; gap:8px; align-items:center; cursor:pointer; font-weight:500; text-transform:none; letter-spacing:0; font-size:14px; margin:0; padding:0; }
+    .colunas-caixa input { width:auto; }
     .tabela-wrap { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid var(--linha); border-radius:12px; background:#fff; }
     .tabela-wrap table { width:max-content; min-width:100%; }
     table { width:100%; border-collapse:separate; border-spacing:0; font-size:14px; font-variant-numeric:tabular-nums; }
@@ -944,19 +951,51 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
     const aguardando = c.status !== 'fechada';
     return lista.map((t) => `<span class="tag ${aguardando ? 'aberta' : 'em_andamento'}" style="margin:0 4px 4px 0;display:inline-block">${aguardando ? '⏳' : '❗'} ${esc(t)}</span>`).join('');
   };
+  const COLUNAS = [
+    ['cliente', 'Cliente', (c) => c.cliente ? `<a href="/leads/${Number(c.leadId)}"><strong>${esc(c.cliente)}</strong></a>` : '<span class="muted">Cotação avulsa</span>'],
+    ['trajeto', 'Trajeto', (c) => `${esc(c.origem)} → ${esc(c.destino)}`],
+    ['comercial', 'Comercial', (c) => esc(c.comercial) || '—'],
+    ['respostas', 'Respostas', (c) => `${c.respondidas}/${c.convidados}`],
+    ['prazo', 'Prazo', (c) => fmtData(c.prazo_resposta)],
+    ['status', 'Status', (c) => `<span class="tag ${c.status}">${rotuloStatus[c.status] || c.status}</span>`],
+    ['veiculo', 'Veículo', (c) => veiculoCel(c)],
+    ['faturamento', 'Faturamento', (c) => c.status === 'fechada' ? fmtMoeda(c.faturamento) : '<span class="muted">—</span>'],
+    ['pendencias', 'Pendências', (c) => pendenciasCel(c)],
+  ];
+  const ocultas = new Set(opcoes.colunasOcultas || []);
+  const cls = (k) => (ocultas.has(k) ? ' class="col-oculta"' : '');
   const linhas = cotacoes.map(c => `
     <tr>
       <td><a href="/cotacoes/${c.id}">#${c.id}</a></td>
-      <td>${c.cliente ? `<a href="/leads/${Number(c.leadId)}"><strong>${esc(c.cliente)}</strong></a>` : '<span class="muted">Cotação avulsa</span>'}</td>
-      <td>${esc(c.origem)} → ${esc(c.destino)}</td>
-      <td>${esc(c.comercial) || '—'}</td>
-      <td>${c.respondidas}/${c.convidados}</td>
-      <td>${fmtData(c.prazo_resposta)}</td>
-      <td><span class="tag ${c.status}">${rotuloStatus[c.status] || c.status}</span></td>
-      <td>${veiculoCel(c)}</td>
-      <td>${c.status === 'fechada' ? fmtMoeda(c.faturamento) : '<span class="muted">—</span>'}</td>
-      <td>${pendenciasCel(c)}</td>
+      ${COLUNAS.map(([k, , fn]) => `<td data-col="${k}"${cls(k)}>${fn(c)}</td>`).join('')}
     </tr>`).join('') || `<tr><td colspan="10" class="muted">${opcoes.total ? 'Nenhuma cotação encontrada com estes filtros.' : 'Nenhuma cotação criada ainda.'}</td></tr>`;
+  const cabecalho = `<th>#</th>${COLUNAS.map(([k, nome]) => `<th data-col="${k}"${cls(k)}>${nome}</th>`).join('')}`;
+  const menuColunas = `
+    <details class="colunas-menu" id="colunas-menu" data-tabela="cotacoes">
+      <summary class="btn btn-sec">Colunas</summary>
+      <div class="colunas-caixa">
+        <p class="muted" style="margin:0 0 8px">Escolha o que aparece. Vale só para você.</p>
+        ${COLUNAS.map(([k, nome]) => `<label><input type="checkbox" value="${k}" ${ocultas.has(k) ? '' : 'checked'}> ${nome}</label>`).join('')}
+        <button type="button" class="btn btn-sec" id="colunas-padrao">Mostrar todas</button>
+      </div>
+    </details>
+    <script>
+    (function(){
+      var menu=document.getElementById('colunas-menu'); if(!menu) return;
+      var boxes=[].slice.call(menu.querySelectorAll('input[type=checkbox]'));
+      function aplicar(){
+        var ocultas=[];
+        boxes.forEach(function(b){
+          if(!b.checked) ocultas.push(b.value);
+          document.querySelectorAll('[data-col="'+b.value+'"]').forEach(function(el){ el.classList.toggle('col-oculta',!b.checked); });
+        });
+        fetch('/preferencias/colunas',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'tabela='+menu.dataset.tabela+'&ocultas='+encodeURIComponent(ocultas.join(','))}).catch(function(){});
+      }
+      boxes.forEach(function(b){ b.addEventListener('change',aplicar); });
+      document.getElementById('colunas-padrao').addEventListener('click',function(){ boxes.forEach(function(b){b.checked=true;}); aplicar(); });
+      document.addEventListener('click',function(e){ if(menu.open && !menu.contains(e.target)) menu.open=false; });
+    })();
+    </script>`;
   const f = filtros;
   const temFiltro = Boolean(f.q || f.cliente || f.status || f.comercial);
   const optCli = ['<option value="">Todos os clientes</option>']
@@ -973,6 +1012,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
       <div class="filtros-topo">
         <a class="btn btn-ouro" href="/cotacoes/nova">+ Nova cotação</a>
         <span class="muted">${temFiltro ? `<strong>${cotacoes.length}</strong> de ${opcoes.total || 0} cotações` : `${opcoes.total || 0} cotações`}</span>
+        ${menuColunas}
       </div>
       <form method="get" action="/cotacoes" class="filtros">
         <div class="filtro-busca"><label>Buscar</label><input type="search" name="q" value="${esc(f.q || '')}" placeholder="Cliente, cidade, produto ou nº da cotação"></div>
@@ -982,7 +1022,7 @@ export function paginaListaCotacoes(cotacoes, filtros = {}, opcoes = {}) {
         <div class="filtro-acoes"><button type="submit">Filtrar</button>${temFiltro ? '<a class="btn btn-sec" href="/cotacoes">Limpar filtros</a>' : ''}</div>
       </form>
       <div class="tabela-wrap"><table>
-        <thead><tr><th>#</th><th>Cliente</th><th>Trajeto</th><th>Comercial</th><th>Respostas</th><th>Prazo</th><th>Status</th><th>Veículo</th><th>Faturamento</th><th>Pendências</th></tr></thead>
+        <thead><tr>${cabecalho}</tr></thead>
         <tbody>${linhas}</tbody>
       </table></div>
     </div>
