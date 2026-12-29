@@ -1179,7 +1179,39 @@ async function handler(req, res) {
       const fin = await negocio.calcularFinanceiro(TZ_OFFSET_HORAS);
       await notificarFechamentosPendentes(req);
       const msg = url.searchParams.get('ok') ? 'Controle financeiro atualizado com sucesso!' : null;
-      return html(res, views.paginaFinanceiro(fin, msg));
+      const norm = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const filtros = {
+        q: String(url.searchParams.get('q') || '').trim().slice(0, 80),
+        cliente: String(url.searchParams.get('cliente') || '').slice(0, 150),
+        parceiro: String(url.searchParams.get('parceiro') || '').slice(0, 150),
+        situacao: ['a_receber', 'atrasado', 'recebido'].includes(url.searchParams.get('situacao')) ? url.searchParams.get('situacao') : '',
+        comercial: negocio.COMERCIAIS.includes(url.searchParams.get('comercial')) ? url.searchParams.get('comercial') : '',
+        mes: /^\d{4}-\d{2}$/.test(url.searchParams.get('mes') || '') ? url.searchParams.get('mes') : '',
+      };
+      let itens = fin.itens;
+      if (filtros.cliente) itens = itens.filter((i) => norm(i.clienteNome) === norm(filtros.cliente));
+      if (filtros.parceiro) itens = itens.filter((i) => norm(i.parceiroNome) === norm(filtros.parceiro));
+      if (filtros.comercial) itens = itens.filter((i) => i.comercial === filtros.comercial);
+      if (filtros.situacao === 'recebido') itens = itens.filter((i) => i.recebido);
+      else if (filtros.situacao === 'a_receber') itens = itens.filter((i) => !i.recebido);
+      else if (filtros.situacao === 'atrasado') itens = itens.filter((i) => i.atrasado);
+      if (filtros.mes) itens = itens.filter((i) => String(i.vencimento || '').slice(0, 7) === filtros.mes);
+      if (filtros.q) {
+        const termo = norm(filtros.q.replace(/^#/, ''));
+        itens = itens.filter((i) => [i.id, i.clienteNome, i.parceiroNome, i.origem, i.destino, i.comercial].some((v) => norm(v).includes(termo)));
+      }
+      const soma = (campo, lista = itens) => lista.reduce((a, i) => a + Number(i[campo] || 0), 0);
+      const filtrado = {
+        qtd: itens.length, bruto: soma('bruto'),
+        aReceber: soma('bruto', itens.filter((i) => !i.recebido)), recebido: soma('bruto', itens.filter((i) => i.recebido)),
+      };
+      const opcoes = {
+        total: fin.itens.length,
+        clientes: [...new Set(fin.itens.map((i) => i.clienteNome))].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })),
+        parceiros: [...new Set(fin.itens.map((i) => i.parceiroNome))].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })),
+        comerciais: negocio.COMERCIAIS, filtrado,
+      };
+      return html(res, views.paginaFinanceiro({ ...fin, itens }, msg, filtros, opcoes));
     }
     // ---- Relatorio financeiro por Cliente / Parceiro (tela e CSV) ----
     if (metodo === 'GET' && (path === '/financeiro/relatorio' || path === '/financeiro/relatorio.csv')) {
